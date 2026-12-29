@@ -24,7 +24,13 @@ class MetadataUriValidatorTest {
     @ValueSource(strings = {
             "http://idp.example.com/metadata",
             "https://169.254.169.254/latest/meta-data/",
+            "https://2852039166/latest/meta-data/",
+            "https://0xa9fea9fe/latest/meta-data/",
+            "https://0251.0376.0251.0376/latest/meta-data/",
+            "https://[::ffff:169.254.169.254]/latest/meta-data/",
             "https://metadata.google.internal/computeMetadata/v1/",
+            "https://metadata.google.internal./computeMetadata/v1/",
+            "https://user:pass@idp.example.com/metadata",
             "https://[fe80::1]/metadata",
             "ftp://idp.example.com/metadata.xml",
             "file://attacker.example/metadata.xml"

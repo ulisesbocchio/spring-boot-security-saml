@@ -1,5 +1,6 @@
 package com.github.ulisesbocchio.spring.boot.security.saml.configuration;
 
+import com.github.ulisesbocchio.spring.boot.security.saml.aot.SamlServiceProviderRuntimeHints;
 import com.github.ulisesbocchio.spring.boot.security.saml.configurer.SamlServiceProviderCustomizer;
 import com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialLoader;
 import com.github.ulisesbocchio.spring.boot.security.saml.discovery.IdpDiscoveryService;
@@ -32,6 +33,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.security.authentication.ProviderManager;
@@ -70,6 +72,7 @@ import java.util.Map;
 @ConditionalOnClass({RelyingPartyRegistrationRepository.class, SecurityFilterChain.class, HttpSecurity.class})
 @ConditionalOnProperty(prefix = "saml.sso", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(SamlSsoProperties.class)
+@ImportRuntimeHints(SamlServiceProviderRuntimeHints.class)
 public class SamlServiceProviderAutoConfiguration {
 
     @Bean

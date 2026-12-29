@@ -7,7 +7,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -84,6 +90,63 @@ class RefreshingRelyingPartyRegistrationRepositoryTest {
         assertThatThrownBy(() -> repo.findByRegistrationId("demo"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("unreachable");
+    }
+
+    @Test
+    void avoidsThunderingHerdUnderConcurrentReadsAcrossTtlExpiry() throws Exception {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        AtomicInteger loads = new AtomicInteger();
+        CountDownLatch refreshStarted = new CountDownLatch(1);
+        CountDownLatch allowRefreshFinish = new CountDownLatch(1);
+
+        RefreshingRelyingPartyRegistrationRepository repo = new RefreshingRelyingPartyRegistrationRepository(
+                () -> {
+                    int n = loads.incrementAndGet();
+                    if (n == 2) {
+                        refreshStarted.countDown();
+                        try {
+                            allowRefreshFinish.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    return List.of(registration("demo", "https://idp.example.org/v" + n));
+                },
+                Duration.ofMinutes(10),
+                Duration.ofMinutes(1),
+                true,
+                clock
+        );
+
+        // Prime cache (v1)
+        assertThat(repo.findByRegistrationId("demo").getAssertingPartyMetadata().getEntityId())
+                .isEqualTo("https://idp.example.org/v1");
+
+        // Advance past TTL so next read triggers a single refresh
+        clock.advance(Duration.ofMinutes(11));
+
+        ExecutorService pool = Executors.newFixedThreadPool(16);
+        try {
+            Future<RelyingPartyRegistration> refresher = pool.submit(() -> repo.findByRegistrationId("demo"));
+            assertThat(refreshStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+            // 15 concurrent readers arrive while refresh is in flight; they must get stale v1 immediately without piling up
+            List<Future<String>> concurrentReaders = new ArrayList<>();
+            for (int i = 0; i < 15; i++) {
+                concurrentReaders.add(pool.submit(() -> repo.findByRegistrationId("demo")
+                        .getAssertingPartyMetadata().getEntityId()));
+            }
+            for (Future<String> reader : concurrentReaders) {
+                assertThat(reader.get(2, TimeUnit.SECONDS)).isEqualTo("https://idp.example.org/v1");
+            }
+
+            allowRefreshFinish.countDown();
+            assertThat(refresher.get(5, TimeUnit.SECONDS).getAssertingPartyMetadata().getEntityId())
+                    .isEqualTo("https://idp.example.org/v2");
+            assertThat(loads.get()).isEqualTo(2);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private static RelyingPartyRegistration registration(String id, String idpEntityId) {

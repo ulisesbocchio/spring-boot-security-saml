@@ -43,7 +43,6 @@ public class IdpDiscoveryService {
      *
      * @return unmodifiable list of {@link IdentityProviderSummary} entries (empty if repository is not iterable)
      */
-    @SuppressWarnings("unchecked")
     public List<IdentityProviderSummary> listIdentityProviders() {
         if (!(registrationRepository instanceof Iterable<?> iterable)) {
             return List.of();

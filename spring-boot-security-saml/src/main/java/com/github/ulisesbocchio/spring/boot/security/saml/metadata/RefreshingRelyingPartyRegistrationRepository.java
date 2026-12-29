@@ -105,17 +105,20 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
             return current;
         }
 
-        // Fast-path: if another thread is already refreshing and we have a stale snapshot, serve stale
-        // immediately rather than piling up request threads behind the metadata HTTP call.
-        if (current != null && serveStaleOnError && !refreshLock.tryLock()) {
-            return current;
-        }
-
-        boolean acquired = current != null && serveStaleOnError;
-        if (!acquired) {
-            refreshLock.lock();
-        }
+        boolean locked = false;
         try {
+            if (current != null && serveStaleOnError) {
+                // Fast-path: if another thread is already refreshing and we have a stale snapshot, serve stale
+                // immediately rather than piling up request threads behind the metadata HTTP call.
+                if (!refreshLock.tryLock()) {
+                    return current;
+                }
+                locked = true;
+            } else {
+                refreshLock.lock();
+                locked = true;
+            }
+
             Instant lockedNow = clock.instant();
             Snapshot latest = this.snapshot;
             if (latest != null && lockedNow.isBefore(latest.nextRefreshAt)) {
@@ -123,7 +126,9 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
             }
             return loadAndSwap(lockedNow, serveStaleOnError && latest != null);
         } finally {
-            refreshLock.unlock();
+            if (locked) {
+                refreshLock.unlock();
+            }
         }
     }
 

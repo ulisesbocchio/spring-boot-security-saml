@@ -192,6 +192,17 @@ class Saml2CredentialLoaderTest {
                 .hasMessageContaining("Unsupported credential resource scheme");
     }
 
+    @Test
+    void rejectsOversizedPrivateKeyResource() throws Exception {
+        Path oversized = tempDir.resolve("huge.pem");
+        byte[] payload = new byte[Saml2CredentialLoader.MAX_PRIVATE_KEY_BYTES + 1];
+        Files.write(oversized, payload);
+
+        assertThatThrownBy(() -> loader.loadPrivateKey(oversized.toUri().toString(), null))
+                .isInstanceOf(Saml2CredentialException.class)
+                .hasMessageContaining("exceeds maximum allowed size");
+    }
+
     private static KeyPair rsaKeyPair(int bits) throws Exception {
         KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
         gen.initialize(bits, RANDOM);
