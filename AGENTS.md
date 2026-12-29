@@ -58,6 +58,12 @@ LIBRARY_VERSION=$(mvn -q -DforceStdout help:evaluate -Dexpression=project.versio
 mvn -B -ntp -f ../spring-boot-security-saml-samples/pom.xml test "-Dspring.boot.security.saml.version=$LIBRARY_VERSION"
 ```
 
+When changing redirect, cookie, metadata, AuthnRequest, or SLO behavior, also run the real-Chromium Playwright E2E test in the paired samples checkout (one-time Chromium install: `mvn -B -ntp -f ../spring-boot-security-saml-samples/pom.xml -pl spring-boot-security-saml-demo-browser-e2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`):
+
+```sh
+mvn -B -ntp -f ../spring-boot-security-saml-samples/pom.xml -pl spring-boot-security-saml-demo-browser-e2e -Pbrowser-e2e test "-Dspring.boot.security.saml.version=$LIBRARY_VERSION"
+```
+
 ## Pull requests & release notes
 - Follow `.github/pull_request_template.md` (`Summary`, `Compatibility / Migration`, `Validation`, `Documentation Checklist`, `Release Notes`).
 - Write clear, user-facing PR titles and apply the primary label matching `.github/release.yml` (`breaking-change`, `security`, `feature`/`enhancement`, `bug`, `performance`, `doc update`, `ci`/`dependencies`, or `ignore-for-release`) so `gh release create --generate-notes` categorizes changes accurately.

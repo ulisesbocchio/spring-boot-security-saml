@@ -175,6 +175,7 @@ Every guide is self-contained and backed by runnable tests in [`spring-boot-secu
 - `spring-boot-security-saml-demo-user-authorities` — Attribute-to-role mapping, allowlisting, and `UserDetailsService` bridging.
 - `spring-boot-security-saml-demo-credentials-encrypted` — Encrypted PKCS#8 PEM + PKCS#12 credentials + XML-encrypted assertions.
 - `spring-boot-security-saml-demo-reverse-proxy` — TLS-terminating reverse proxy (`saml.sso.proxy.base-url`).
+- `spring-boot-security-saml-demo-browser-e2e` — Runnable SP + embedded loopback HTTP SAML 2.0 IdP with real-Chromium Playwright E2E tests (selective routes, discovery, HTTP-POST & HTTP-Redirect bindings, encrypted assertions, `AuthnRequest` customization, SP `AttributeConsumingService` metadata, and Single Logout).
 
 ---
 
