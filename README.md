@@ -1,28 +1,48 @@
-[![Java CI](https://github.com/ulisesbocchio/spring-boot-security-saml/actions/workflows/maven.yml/badge.svg?branch=master)](https://github.com/ulisesbocchio/spring-boot-security-saml/actions/workflows/maven.yml)
-[![Maven Central](https://img.shields.io/maven-central/v/com.github.ulisesbocchio/spring-boot-security-saml)](https://central.sonatype.com/artifact/com.github.ulisesbocchio/spring-boot-security-saml)
+<div align="center">
 
 # spring-boot-security-saml
 
-Opinionated SAML 2.0 Service Provider starter, properties, customizers, and test utilities built on **Spring Boot 4**, **Spring Security 7** (`spring-security-saml2-service-provider`), and **OpenSAML 5**.
+**Zero-boilerplate SAML 2.0 Service Provider for Spring Boot 4 — built on Spring Security 7 and OpenSAML 5, with hardened credential loading, `@SAMLUser` & role mapping, multi-IdP discovery, reverse-proxy support, and an in-process Test IdP.**
 
-> **Legacy `1.x` line (Spring Boot 1.x / 2.x & OpenSAML 2):** Archived on the [`1.x` branch](https://github.com/ulisesbocchio/spring-boot-security-saml/tree/1.x). `2.x` is a clean-break modernization layered on Spring Security's first-party SAML 2.0 Service Provider support.
+[![Java CI](https://github.com/ulisesbocchio/spring-boot-security-saml/actions/workflows/maven.yml/badge.svg?branch=master)](https://github.com/ulisesbocchio/spring-boot-security-saml/actions/workflows/maven.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/com.github.ulisesbocchio/spring-boot-security-saml-starter?style=flat-square&label=Maven%20Central)](https://central.sonatype.com/artifact/com.github.ulisesbocchio/spring-boot-security-saml-starter)
+[![Java](https://img.shields.io/badge/Java-17%20%7C%2021%20%7C%2025-ED8B00?style=flat-square)](https://adoptium.net/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2%2B-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-## Compatibility
+[60-Second Quick Start](#quick-start) · [Documentation Index](docs/README.md) · [Configuration Reference](docs/reference/configuration-properties.md) · [1.x → 2.0 Migration](docs/migration/migrating-from-1.x-to-2.0.md) · [Samples](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
 
-| `spring-boot-security-saml` | Spring Boot | Spring Security | OpenSAML | Java |
-|---|---|---|---|---|
-| `2.x` (`master`) | `4.2.x` | `7.2.x` | `5.x` | `17+` (CI: 17, 21, 25) |
-| `1.x` (archived EOL) | `1.4` – `2.1` | `4.x` – `5.1` | `2.x` | `8` |
+</div>
 
-## Modules
+---
 
-- **`spring-boot-security-saml-starter`** — Drop-in Spring Boot starter with auto-configuration (`AutoConfiguration.imports`), pulling in `spring-boot-starter-security-saml2` and `spring-boot-starter-web`.
-- **`spring-boot-security-saml`** — Core properties (`saml.sso.*`), `@EnableSAMLSSO`, non-invasive `SecurityFilterChain` auto-configuration, and `SamlServiceProviderCustomizer` hooks.
-- **`spring-boot-security-saml-test`** — Ephemeral runtime-generated X.509 credentials and SAML 2.0 testing helpers (no expired committed keystores).
+`spring-boot-security-saml` 2.x layers cleanly on top of Spring Security's first-party `spring-security-saml2-service-provider` and OpenSAML 5 to eliminate repetitive Service Provider boilerplate without hiding or weakening Spring Security's cryptographic validation or CSRF protection.
 
-## Quickstart
+> **Looking for legacy `1.x` (Spring Boot 1.x / 2.x & OpenSAML 2)?**
+> The legacy line is archived on the [`1.x` branch](https://github.com/ulisesbocchio/spring-boot-security-saml/tree/1.x). `2.0` is a clean-break modernization on Spring Boot 4, Spring Security 7, and OpenSAML 5. See [Migrating from `1.x` to `2.0`](docs/migration/migrating-from-1.x-to-2.0.md).
 
-1. Add the Shibboleth releases repository (required for OpenSAML 5 artifacts) and the starter dependency:
+## Table of Contents
+
+- [Quick Start](#quick-start)
+- [Features & How-To Guides](#features--how-to-guides)
+- [Modules](#modules)
+- [Reference, Migration & Architecture](#reference-migration--architecture)
+- [Sample Projects](#sample-projects)
+- [Compatibility & Versions](#compatibility--versions)
+- [Support & License](#support--license)
+
+---
+
+## Quick Start
+
+Complete loop in under 60 seconds: **add starter → configure IdP & `saml.sso.*` → inject `@SAMLUser`**.
+
+### 1. Add the Shibboleth repository and starter dependency
+
+OpenSAML 5 artifacts are published in the Shibboleth Maven repository, so declare it alongside the starter:
+
+<details open>
+<summary><b>Maven (<code>pom.xml</code>)</b></summary>
 
 ```xml
 <repositories>
@@ -44,7 +64,27 @@ Opinionated SAML 2.0 Service Provider starter, properties, customizers, and test
 </dependencies>
 ```
 
-2. Configure your Identity Provider via standard Spring Boot SAML2 properties and customize behavior with `saml.sso.*`:
+</details>
+
+<details>
+<summary><b>Gradle (<code>build.gradle</code>)</b></summary>
+
+```groovy
+repositories {
+    mavenCentral()
+    maven { url 'https://build.shibboleth.net/maven/releases/' }
+}
+
+dependencies {
+    implementation 'com.github.ulisesbocchio:spring-boot-security-saml-starter:2.0.0'
+}
+```
+
+</details>
+
+### 2. Configure your Identity Provider & `saml.sso.*`
+
+Use standard Spring Boot `spring.security.saml2.relyingparty.*` for your IdP registration and `saml.sso.*` for endpoints, attribute-to-role mapping, and defaults:
 
 ```yaml
 spring:
@@ -52,9 +92,9 @@ spring:
     saml2:
       relyingparty:
         registration:
-          demo:
+          okta:
             assertingparty:
-              metadata-uri: classpath:idp-metadata.xml
+              metadata-uri: https://idp.example.com/app/metadata
 
 saml:
   sso:
@@ -62,14 +102,92 @@ saml:
     permit-all-paths:
       - /
       - /error
+    user:
+      username-attribute: email
+      authority-attributes:
+        - groups
 ```
 
-3. Optionally refine the auto-configured `SecurityFilterChain` via a `SamlServiceProviderCustomizer` bean (or supply your own `SecurityFilterChain` bean and auto-configuration backs off cleanly).
+### 3. Inject `@SAMLUser` in your controller
 
-## Samples
+```java
+@RestController
+public class HomeController {
 
-See [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples) for runnable applications and integration tests.
+    @GetMapping("/home")
+    public Map<String, Object> home(@SAMLUser Saml2UserDetails user) {
+        return Map.of(
+                "username", user.getUsername(),
+                "idp", user.getRegistrationId(),
+                "authorities", user.getAuthorities().stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .toList()
+        );
+    }
+}
+```
 
-## License
+Want a full 5-minute guided walkthrough with a passing offline `@SpringBootTest`? Follow [Your First SAML 2.0 Spring Boot App →](docs/tutorials/first-saml2-app.md).
 
-Licensed under the [MIT License](LICENSE).
+---
+
+## Features & How-To Guides
+
+Every guide is self-contained and backed by runnable tests in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples):
+
+| Area | What You Get | Guide |
+|---|---|---|
+| **Multi-IdP Discovery & Metadata Refresh** | `IdpDiscoveryService`, custom `/idpselection` login page, lock-free TTL-cached `RefreshingRelyingPartyRegistrationRepository` with stale-on-error fallback, and SSRF-hardened `MetadataUriValidator` | [Multi-IdP Discovery & Metadata Refresh](docs/how-to/multi-idp-and-discovery.md) |
+| **Credentials & Key Rotation** | Hardened `Saml2CredentialLoader` supporting unencrypted/encrypted PKCS#8 PEM, PKCS#1, SEC1, DER, PKCS#12/JKS, RSA & EC keys, cert chains, minimum key-size & keypair-match checks, and SSRF location guards | [Certificates, Encrypted Keys & Key Rotation](docs/how-to/certificates-and-key-rotation.md) |
+| **Users, `@SAMLUser` & Authorities** | Immutable PII-redacted `Saml2UserDetails`, `@SAMLUser` MVC resolver, declarative attribute-to-authority extraction with allowlisting, and optional `UserDetailsService` bridge with account status checks | [Mapping Users, Attributes & Roles](docs/how-to/mapping-users-and-roles.md) |
+| **Reverse Proxies & Load Balancers** | Trusted external `saml.sso.proxy.base-url` resolution across `AuthnRequest`, ACS `Destination`, SP metadata, and SLO, plus open-redirect protection via `allowed-redirect-hosts` | [Running Behind a Load Balancer / Reverse Proxy](docs/how-to/behind-load-balancer.md) |
+| **Offline End-to-End Testing** | `InMemorySamlTestIdp` (ephemeral RSA/EC keys, signed & AES-256-GCM+RSA-OAEP encrypted assertions) and `Saml2MockMvcHelper` with zero external IdP or committed keys | [Testing End-to-End with the In-Process Test IdP](docs/how-to/testing-with-local-idp.md) |
+
+---
+
+## Modules
+
+| Artifact | Purpose |
+|---|---|
+| `spring-boot-security-saml-starter` | Drop-in Spring Boot starter (`AutoConfiguration.imports`) pulling in `spring-boot-starter-security-saml2`, `spring-boot-starter-web`, and core. |
+| `spring-boot-security-saml` | Core library: `SamlSsoProperties`, `@EnableSAMLSSO`, non-invasive `SecurityFilterChain` auto-configuration, `SamlServiceProviderCustomizer`, `Saml2CredentialLoader`, `@SAMLUser`, `IdpDiscoveryService`, `RefreshingRelyingPartyRegistrationRepository`, reverse-proxy resolver, and GraalVM AOT hints. |
+| `spring-boot-security-saml-test` | Test-scoped utilities: `InMemorySamlTestIdp`, `SamlTestCredentials`, and `Saml2MockMvcHelper` for offline OpenSAML 5 integration tests. |
+
+---
+
+## Reference, Migration & Architecture
+
+- [Documentation Index (Diátaxis)](docs/README.md) — Full table of tutorials, how-to guides, references, migration notes, and architecture deep dives.
+- [Configuration Properties Reference](docs/reference/configuration-properties.md) — Every `saml.sso.*` property, type, and default (automatically verified in CI against `spring-configuration-metadata.json`).
+- [Extension Points & Auto-Configured Beans](docs/reference/extension-points-and-beans.md) — Every overridable bean, customizer hook, and back-off condition.
+- [Migrating from `1.x` to `2.0`](docs/migration/migrating-from-1.x-to-2.0.md) — Complete upgrade path from legacy Spring Boot 1.x/2.x + OpenSAML 2.
+- [Architecture & Security Model](docs/explanation/architecture-and-security.md) — Auto-configuration ordering, CSRF preservation, SSRF/open-redirect defenses, memory hygiene, and GraalVM Native Image support.
+
+---
+
+## Sample Projects
+
+[`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples) is the library's coupled application-level integration test suite, verified on every CI commit across Java 17, 21, and 25 (Zulu & Temurin):
+
+- `spring-boot-security-saml-demo-starter` — Minimal zero-boilerplate starter + `@SAMLUser`.
+- `spring-boot-security-saml-demo-dsl` — `@EnableSAMLSSO` + `SamlServiceProviderCustomizer` DSL.
+- `spring-boot-security-saml-demo-multi-idp` — Multi-IdP discovery page (`/idpselection`) with `IdpDiscoveryService`.
+- `spring-boot-security-saml-demo-user-authorities` — Attribute-to-role mapping, allowlisting, and `UserDetailsService` bridging.
+- `spring-boot-security-saml-demo-credentials-encrypted` — Encrypted PKCS#8 PEM + PKCS#12 credentials + XML-encrypted assertions.
+- `spring-boot-security-saml-demo-reverse-proxy` — TLS-terminating reverse proxy (`saml.sso.proxy.base-url`).
+
+---
+
+## Compatibility & Versions
+
+| `spring-boot-security-saml` | Spring Boot | Spring Security | OpenSAML | Java | Status |
+|---|---|---|---|---|---|
+| `2.x` (`master`) | `4.2.x` | `7.2.x` | `5.2.x` | `17+` (CI: 17, 21, 25) | Active |
+| `1.x` ([`1.x` branch](https://github.com/ulisesbocchio/spring-boot-security-saml/tree/1.x)) | `1.4` – `2.1` | `4.x` – `5.1` | `2.x` | `8` | Archived (EOL) |
+
+---
+
+## Support & License
+
+- **Issues & Discussions:** [GitHub Issues](https://github.com/ulisesbocchio/spring-boot-security-saml/issues)
+- **License:** [MIT License](LICENSE)
