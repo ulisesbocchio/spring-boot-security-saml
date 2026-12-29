@@ -16,6 +16,7 @@ Documentation for `spring-boot-security-saml` 2.x is organized by **what you are
 - [Certificates, Encrypted Keys & Key Rotation](how-to/certificates-and-key-rotation.md) — Load PEM, encrypted PKCS#8, DER, PKCS#12, and JKS signing/decryption credentials (RSA & EC) via `Saml2CredentialLoader` and rotate keys with zero downtime.
 - [Mapping Users, Attributes & Roles](how-to/mapping-users-and-roles.md) — Inject `@SAMLUser Saml2UserDetails`, map assertion attributes to Spring Security roles with allowlisting, bridge to a local `UserDetailsService`, or plug in custom mappers.
 - [Running Behind a Load Balancer or Reverse Proxy](how-to/behind-load-balancer.md) — Configure trusted external `saml.sso.proxy.base-url` URLs across `AuthnRequest`, ACS, SP metadata, and SLO, and allowlist external redirect hosts.
+- [Customizing `AuthnRequest`, SP Metadata & Selective Route Protection](how-to/customizing-authn-metadata-and-routes.md) — Protect selected routes (`authorize-any-request-authenticated=false`), override `saml2:Issuer`/`ForceAuthn`/`IsPassive`, and add `<md:AttributeConsumingService>` or custom OpenSAML 5 metadata extensions.
 - [Testing End-to-End with the In-Process Test IdP](how-to/testing-with-local-idp.md) — Write fast, deterministic, offline SAML 2.0 integration tests (signed & encrypted assertions) using `spring-boot-security-saml-test`.
 
 ---

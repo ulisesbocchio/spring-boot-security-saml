@@ -114,6 +114,6 @@ Every step in the user pipeline is backed by `@ConditionalOnMissingBean`:
 
 ## Related
 
-- Working sample: `spring-boot-security-saml-demo-user-authorities` in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
+- Working sample: [`spring-boot-security-saml-demo-user-authorities`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-user-authorities) in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
 - [Configuration Properties Reference](../reference/configuration-properties.md)
 - [Extension Points & Auto-Configured Beans](../reference/extension-points-and-beans.md)

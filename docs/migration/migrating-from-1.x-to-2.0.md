@@ -36,7 +36,7 @@ Add the Shibboleth releases repository and replace the `1.x` dependency with `sp
     <dependency>
         <groupId>com.github.ulisesbocchio</groupId>
         <artifactId>spring-boot-security-saml-starter</artifactId>
-        <version>2.0.0</version>
+        <version>2.1.0</version>
     </dependency>
 </dependencies>
 ```

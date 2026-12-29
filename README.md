@@ -59,7 +59,7 @@ OpenSAML 5 artifacts are published in the Shibboleth Maven repository, so declar
     <dependency>
         <groupId>com.github.ulisesbocchio</groupId>
         <artifactId>spring-boot-security-saml-starter</artifactId>
-        <version>2.0.0</version>
+        <version>2.1.0</version>
     </dependency>
 </dependencies>
 ```
@@ -76,7 +76,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.ulisesbocchio:spring-boot-security-saml-starter:2.0.0'
+    implementation 'com.github.ulisesbocchio:spring-boot-security-saml-starter:2.1.0'
 }
 ```
 
@@ -167,15 +167,15 @@ Every guide is self-contained and backed by runnable tests in [`spring-boot-secu
 
 ## Sample Projects
 
-[`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples) is the library's coupled application-level integration test suite, verified on every CI commit across Java 17, 21, and 25 (Zulu & Temurin):
+[`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples) is the library's coupled application-level integration test suite, verified on every CI commit across Java 17, 21, and 25 (Zulu & Temurin) plus real-Chromium Playwright E2E:
 
-- `spring-boot-security-saml-demo-starter` — Minimal zero-boilerplate starter + `@SAMLUser`.
-- `spring-boot-security-saml-demo-dsl` — `@EnableSAMLSSO` + `SamlServiceProviderCustomizer` DSL.
-- `spring-boot-security-saml-demo-multi-idp` — Multi-IdP discovery page (`/idpselection`) with `IdpDiscoveryService`.
-- `spring-boot-security-saml-demo-user-authorities` — Attribute-to-role mapping, allowlisting, and `UserDetailsService` bridging.
-- `spring-boot-security-saml-demo-credentials-encrypted` — Encrypted PKCS#8 PEM + PKCS#12 credentials + XML-encrypted assertions.
-- `spring-boot-security-saml-demo-reverse-proxy` — TLS-terminating reverse proxy (`saml.sso.proxy.base-url`).
-- `spring-boot-security-saml-demo-browser-e2e` — Runnable SP + embedded loopback HTTP SAML 2.0 IdP with real-Chromium Playwright E2E tests (selective routes, discovery, HTTP-POST & HTTP-Redirect bindings, encrypted assertions, `AuthnRequest` customization, SP `AttributeConsumingService` metadata, and Single Logout).
+- [`spring-boot-security-saml-demo-starter`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-starter) — Minimal zero-boilerplate starter + SP metadata + signed SAML 2.0 SSO.
+- [`spring-boot-security-saml-demo-dsl`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-dsl) — Explicit `@EnableSAMLSSO` + `SamlServiceProviderCustomizer` DSL + preserved CSRF.
+- [`spring-boot-security-saml-demo-multi-idp`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-multi-idp) — Multi-IdP discovery page (`/idpselection`) with `IdpDiscoveryService` and `RefreshingRelyingPartyRegistrationRepository`.
+- [`spring-boot-security-saml-demo-user-authorities`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-user-authorities) — `@SAMLUser`, attribute-to-role allowlisting, and `UserDetailsService` bridging.
+- [`spring-boot-security-saml-demo-credentials-encrypted`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-credentials-encrypted) — Encrypted PKCS#8 PEM + PKCS#12 credentials + XML-encrypted assertions.
+- [`spring-boot-security-saml-demo-reverse-proxy`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-reverse-proxy) — TLS-terminating reverse proxy (`saml.sso.proxy.base-url`).
+- [`spring-boot-security-saml-demo-browser-e2e`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-browser-e2e) — Runnable SP + embedded loopback HTTP SAML 2.0 IdP with real-Chromium Playwright E2E tests (selective routes, discovery, HTTP-POST & HTTP-Redirect bindings, encrypted assertions, `AuthnRequest` customization, SP `AttributeConsumingService` metadata, and Single Logout).
 
 ---
 
