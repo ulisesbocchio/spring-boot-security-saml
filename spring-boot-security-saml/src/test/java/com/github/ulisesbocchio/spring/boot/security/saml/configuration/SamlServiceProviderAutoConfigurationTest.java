@@ -2,6 +2,7 @@ package com.github.ulisesbocchio.spring.boot.security.saml.configuration;
 
 import com.github.ulisesbocchio.spring.boot.security.saml.configurer.SamlServiceProviderCustomizer;
 import com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialLoader;
+import com.github.ulisesbocchio.spring.boot.security.saml.discovery.IdpDiscoveryService;
 import com.github.ulisesbocchio.spring.boot.security.saml.properties.SamlSsoProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -119,6 +120,34 @@ class SamlServiceProviderAutoConfigurationTest {
                     assertThat(props.getPermitAllPaths()).containsExactly("/", "/public/**");
                     assertThat(tracker.entries).containsExactly("first", "second");
                 });
+    }
+
+    @Test
+    void wiresDiscoveryServiceAndProxyBaseUrlAndRejectsUnsafeRedirect() {
+        contextRunner
+                .withUserConfiguration(RelyingPartyConfig.class)
+                .withPropertyValues(
+                        "saml.sso.discovery.enabled=true",
+                        "saml.sso.discovery.login-page=/idpselection",
+                        "saml.sso.discovery.display-names.test=Test IdP",
+                        "saml.sso.proxy.enabled=true",
+                        "saml.sso.proxy.base-url=https://app.example.com"
+                )
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(IdpDiscoveryService.class);
+                    IdpDiscoveryService discovery = context.getBean(IdpDiscoveryService.class);
+                    assertThat(discovery.listIdentityProviders())
+                            .hasSize(1)
+                            .first()
+                            .extracting("displayName")
+                            .isEqualTo("Test IdP");
+                });
+
+        contextRunner
+                .withUserConfiguration(RelyingPartyConfig.class)
+                .withPropertyValues("saml.sso.default-success-url=//evil.example/phish")
+                .run(context -> assertThat(context).hasFailed());
     }
 
     @Configuration(proxyBeanMethods = false)

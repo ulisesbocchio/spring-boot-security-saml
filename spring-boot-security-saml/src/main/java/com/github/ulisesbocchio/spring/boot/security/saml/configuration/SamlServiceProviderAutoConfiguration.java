@@ -2,12 +2,15 @@ package com.github.ulisesbocchio.spring.boot.security.saml.configuration;
 
 import com.github.ulisesbocchio.spring.boot.security.saml.configurer.SamlServiceProviderCustomizer;
 import com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialLoader;
+import com.github.ulisesbocchio.spring.boot.security.saml.discovery.IdpDiscoveryService;
 import com.github.ulisesbocchio.spring.boot.security.saml.properties.SamlSsoProperties;
 import com.github.ulisesbocchio.spring.boot.security.saml.user.DefaultSaml2AuthoritiesExtractor;
 import com.github.ulisesbocchio.spring.boot.security.saml.user.DefaultSaml2UserDetailsMapper;
 import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2AuthoritiesExtractor;
 import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2ResponseAuthenticationConverter;
 import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2UserDetailsMapper;
+import com.github.ulisesbocchio.spring.boot.security.saml.web.ProxyUrlRelyingPartyRegistrationResolver;
+import com.github.ulisesbocchio.spring.boot.security.saml.web.RedirectUrlValidator;
 import com.github.ulisesbocchio.spring.boot.security.saml.web.SamlUserArgumentResolver;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -36,12 +39,17 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
+import org.springframework.security.saml2.provider.service.metadata.OpenSaml5MetadataResolver;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
+import org.springframework.security.saml2.provider.service.web.OpenSaml5AuthenticationTokenConverter;
+import org.springframework.security.saml2.provider.service.web.authentication.OpenSaml5AuthenticationRequestResolver;
+import org.springframework.security.saml2.provider.service.web.metadata.RequestMatcherMetadataResponseResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.StringUtils;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -51,9 +59,9 @@ import java.util.Map;
  * <p>
  * Layers cleanly over Spring Security's first-party {@code spring-security-saml2-service-provider}
  * and Spring Boot's {@link Saml2RelyingPartyAutoConfiguration}, providing a configurable default
- * {@link SecurityFilterChain} that preserves CSRF protection, backs off automatically when an
- * application defines its own {@link SecurityFilterChain}, and supports ordered
- * {@link SamlServiceProviderCustomizer} hooks.
+ * {@link SecurityFilterChain} that preserves CSRF protection, validates redirect URLs, supports
+ * multi-IdP discovery, reverse-proxy base-URL resolution, hardened credential loading, and
+ * {@code @SAMLUser} controller injection while backing off automatically for custom user beans.
  *
  * @author Ulises Bocchio
  */
@@ -116,49 +124,95 @@ public class SamlServiceProviderAutoConfiguration {
 
     @Bean
     @Conditional(RelyingPartyConfiguredCondition.class)
+    @ConditionalOnMissingBean
+    public IdpDiscoveryService idpDiscoveryService(
+            RelyingPartyRegistrationRepository registrationRepository,
+            SamlSsoProperties properties) {
+        return new IdpDiscoveryService(registrationRepository, properties.getDiscovery().getDisplayNames());
+    }
+
+    @Bean
+    @Conditional(RelyingPartyConfiguredCondition.class)
     @ConditionalOnMissingBean(SecurityFilterChain.class)
     @ConditionalOnProperty(prefix = "saml.sso", name = "security-filter-chain-enabled", havingValue = "true", matchIfMissing = true)
     public SecurityFilterChain samlServiceProviderSecurityFilterChain(
             HttpSecurity http,
             SamlSsoProperties properties,
+            RelyingPartyRegistrationRepository registrationRepository,
             OpenSaml5AuthenticationProvider authenticationProvider,
             ObjectProvider<SamlServiceProviderCustomizer> customizers) throws Exception {
 
+        List<String> allowedHosts = properties.getProxy().getAllowedRedirectHosts();
+        ProxyUrlRelyingPartyRegistrationResolver proxyResolver = properties.getProxy().isEnabled()
+                ? new ProxyUrlRelyingPartyRegistrationResolver(registrationRepository, properties.getProxy().getBaseUrl())
+                : null;
+        RelyingPartyRegistrationRepository effectiveRepository =
+                proxyResolver != null ? proxyResolver.asRepository() : registrationRepository;
+
+        String validatedLoginPage = null;
+        if (properties.getDiscovery().isEnabled() && StringUtils.hasText(properties.getDiscovery().getLoginPage())) {
+            validatedLoginPage = RedirectUrlValidator.validate(
+                    properties.getDiscovery().getLoginPage(), "saml.sso.discovery.login-page", allowedHosts);
+        }
+
+        final String loginPage = validatedLoginPage;
         http.saml2Login(saml2 -> {
+            saml2.relyingPartyRegistrationRepository(effectiveRepository);
             saml2.authenticationManager(new ProviderManager(authenticationProvider));
+            if (proxyResolver != null) {
+                saml2.authenticationRequestResolver(new OpenSaml5AuthenticationRequestResolver(proxyResolver));
+                saml2.authenticationConverter(new OpenSaml5AuthenticationTokenConverter(effectiveRepository));
+            }
+            if (loginPage != null) {
+                saml2.loginPage(loginPage);
+            }
             if (StringUtils.hasText(properties.getDefaultSuccessUrl())) {
-                saml2.defaultSuccessUrl(properties.getDefaultSuccessUrl(), properties.isAlwaysUseDefaultSuccessUrl());
+                String safeSuccessUrl = RedirectUrlValidator.validate(
+                        properties.getDefaultSuccessUrl(), "saml.sso.default-success-url", allowedHosts);
+                saml2.defaultSuccessUrl(safeSuccessUrl, properties.isAlwaysUseDefaultSuccessUrl());
             }
             if (StringUtils.hasText(properties.getDefaultFailureUrl())) {
-                saml2.failureUrl(properties.getDefaultFailureUrl());
+                String safeFailureUrl = RedirectUrlValidator.validate(
+                        properties.getDefaultFailureUrl(), "saml.sso.default-failure-url", allowedHosts);
+                saml2.failureUrl(safeFailureUrl);
             }
         });
 
         if (properties.isMetadataEnabled()) {
-            http.saml2Metadata(Customizer.withDefaults());
+            if (proxyResolver != null) {
+                http.saml2Metadata(meta -> meta.metadataResponseResolver(
+                        new RequestMatcherMetadataResponseResolver(effectiveRepository, new OpenSaml5MetadataResolver())));
+            } else {
+                http.saml2Metadata(Customizer.withDefaults());
+            }
         }
 
         if (properties.isSingleLogoutEnabled()) {
-            http.saml2Logout(Customizer.withDefaults());
+            http.saml2Logout(slo -> slo.relyingPartyRegistrationRepository(effectiveRepository));
         }
 
         if (StringUtils.hasText(properties.getLogoutSuccessUrl())) {
-            http.logout(logout -> logout.logoutSuccessUrl(properties.getLogoutSuccessUrl()));
+            String safeLogoutUrl = RedirectUrlValidator.validate(
+                    properties.getLogoutSuccessUrl(), "saml.sso.logout-success-url", allowedHosts);
+            http.logout(logout -> logout.logoutSuccessUrl(safeLogoutUrl));
         }
 
         for (SamlServiceProviderCustomizer customizer : customizers.orderedStream().toList()) {
             customizer.customize(http);
         }
 
-        List<String> permitAll = properties.getPermitAllPaths();
+        List<String> permitAll = new ArrayList<>();
+        if (properties.getPermitAllPaths() != null) {
+            properties.getPermitAllPaths().stream()
+                    .filter(StringUtils::hasText)
+                    .forEach(permitAll::add);
+        }
+        if (loginPage != null && !permitAll.contains(loginPage)) {
+            permitAll.add(loginPage);
+        }
         http.authorizeHttpRequests(auth -> {
-            if (permitAll != null && !permitAll.isEmpty()) {
-                String[] patterns = permitAll.stream()
-                        .filter(StringUtils::hasText)
-                        .toArray(String[]::new);
-                if (patterns.length > 0) {
-                    auth.requestMatchers(patterns).permitAll();
-                }
+            if (!permitAll.isEmpty()) {
+                auth.requestMatchers(permitAll.toArray(String[]::new)).permitAll();
             }
             auth.anyRequest().authenticated();
         });
