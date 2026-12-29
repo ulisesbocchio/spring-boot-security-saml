@@ -45,4 +45,16 @@ class SamlTestCredentialsTest {
         assertThat(auth.getCredentials().getAttribute("groups")).containsExactly("admins", "devs");
         assertThat(auth.getAuthorities()).extracting("authority").containsExactly("ROLE_USER");
     }
+
+    @Test
+    void generatesEcCredentialsAndPemDerKeystoreExports() throws Exception {
+        SamlTestCredentials ec = SamlTestCredentials.generateEc("CN=ec-test");
+        ec.certificate().checkValidity();
+        assertThat(ec.certificate().getSigAlgName()).isEqualTo("SHA256withECDSA");
+        assertThat(ec.privateKeyPem()).contains("-----BEGIN PRIVATE KEY-----");
+        assertThat(ec.encryptedPrivateKeyPem("secret".toCharArray())).contains("-----BEGIN ENCRYPTED PRIVATE KEY-----");
+        assertThat(ec.certificatePem()).contains("-----BEGIN CERTIFICATE-----");
+        assertThat(ec.privateKeyDer()).isNotEmpty();
+        assertThat(ec.toKeyStoreBytes("PKCS12", "ec", "pass".toCharArray(), "pass".toCharArray())).isNotEmpty();
+    }
 }

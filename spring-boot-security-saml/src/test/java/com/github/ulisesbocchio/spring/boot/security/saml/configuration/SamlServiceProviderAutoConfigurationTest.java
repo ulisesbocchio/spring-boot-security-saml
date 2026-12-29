@@ -1,6 +1,7 @@
 package com.github.ulisesbocchio.spring.boot.security.saml.configuration;
 
 import com.github.ulisesbocchio.spring.boot.security.saml.configurer.SamlServiceProviderCustomizer;
+import com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialLoader;
 import com.github.ulisesbocchio.spring.boot.security.saml.properties.SamlSsoProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -42,6 +43,7 @@ class SamlServiceProviderAutoConfigurationTest {
                 .withUserConfiguration(RelyingPartyConfig.class)
                 .run(context -> {
                     assertThat(context).hasSingleBean(SamlSsoProperties.class);
+                    assertThat(context).hasSingleBean(Saml2CredentialLoader.class);
                     assertThat(context).hasBean("samlServiceProviderSecurityFilterChain");
                     assertThat(context).hasSingleBean(SecurityFilterChain.class);
                 });

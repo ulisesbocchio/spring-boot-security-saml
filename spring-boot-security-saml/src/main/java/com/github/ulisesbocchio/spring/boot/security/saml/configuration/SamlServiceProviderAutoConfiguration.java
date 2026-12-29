@@ -1,6 +1,7 @@
 package com.github.ulisesbocchio.spring.boot.security.saml.configuration;
 
 import com.github.ulisesbocchio.spring.boot.security.saml.configurer.SamlServiceProviderCustomizer;
+import com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialLoader;
 import com.github.ulisesbocchio.spring.boot.security.saml.properties.SamlSsoProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -21,6 +22,7 @@ import org.springframework.boot.security.saml2.autoconfigure.Saml2RelyingPartyPr
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -49,6 +51,18 @@ import java.util.Map;
 @ConditionalOnProperty(prefix = "saml.sso", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(SamlSsoProperties.class)
 public class SamlServiceProviderAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public Saml2CredentialLoader saml2CredentialLoader(ResourceLoader resourceLoader, SamlSsoProperties properties) {
+        SamlSsoProperties.CredentialsProperties creds = properties.getCredentials();
+        return new Saml2CredentialLoader(
+                resourceLoader,
+                creds.getMinRsaKeyBits(),
+                creds.getMinEcKeyBits(),
+                creds.isVerifyKeyPairMatch()
+        );
+    }
 
     @Bean
     @Conditional(RelyingPartyConfiguredCondition.class)
