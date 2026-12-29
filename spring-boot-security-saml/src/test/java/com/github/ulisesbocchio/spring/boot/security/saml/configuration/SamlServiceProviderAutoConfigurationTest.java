@@ -241,6 +241,33 @@ class SamlServiceProviderAutoConfigurationTest {
         assertThat(seenAuthName.get()).isEqualTo("opaque-idp-sub-99");
     }
 
+    @Test
+    void supportsSelectiveRouteProtectionWhenAuthorizeAnyRequestAuthenticatedIsFalse() {
+        contextRunner
+                .withUserConfiguration(RelyingPartyConfig.class, SelectiveAuthorizationConfig.class)
+                .withPropertyValues(
+                        "saml.sso.authorize-any-request-authenticated=false",
+                        "saml.sso.authn-request.issuer=urn:custom:issuer",
+                        "saml.sso.metadata.attribute-consuming-service.service-name=Demo SP",
+                        "saml.sso.metadata.attribute-consuming-service.requested-attributes[0].name=email",
+                        "saml.sso.metadata.attribute-consuming-service.requested-attributes[0].required=true"
+                )
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(SecurityFilterChain.class);
+                });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class SelectiveAuthorizationConfig {
+        @Bean
+        SamlServiceProviderCustomizer selectiveAuthCustomizer() {
+            return http -> http.authorizeHttpRequests(auth -> auth
+                    .requestMatchers("/api/secured/**").authenticated()
+                    .anyRequest().permitAll());
+        }
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class RelyingPartyConfig {
         @Bean

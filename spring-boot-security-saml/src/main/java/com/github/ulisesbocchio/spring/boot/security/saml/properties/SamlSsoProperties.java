@@ -74,6 +74,22 @@ public class SamlSsoProperties {
     private List<String> permitAllPaths = new ArrayList<>(List.of("/", "/error"));
 
     /**
+     * Whether the default SAML 2.0 {@code SecurityFilterChain} appends
+     * {@code anyRequest().authenticated()} after {@code SamlServiceProviderCustomizer} beans run.
+     * Set to {@code false} when defining your own {@code anyRequest()} authorization rule (such as
+     * selective route protection with {@code anyRequest().permitAll()}) inside a
+     * {@code SamlServiceProviderCustomizer}.
+     */
+    private boolean authorizeAnyRequestAuthenticated = true;
+
+    /**
+     * Outgoing SAML 2.0 {@code AuthnRequest} customization settings (for example custom
+     * {@code saml2:Issuer}, {@code ForceAuthn}, or {@code IsPassive}).
+     */
+    @NestedConfigurationProperty
+    private AuthnRequestProperties authnRequest = new AuthnRequestProperties();
+
+    /**
      * Cryptographic credential loading and key-strength validation settings.
      */
     @NestedConfigurationProperty
@@ -225,6 +241,102 @@ public class SamlSsoProperties {
          * Whether to allow plain {@code http://} metadata URIs (intended for local development only).
          */
         private boolean allowInsecureHttp = false;
+
+        /**
+         * Optional SAML 2.0 {@code <md:AttributeConsumingService>} metadata section advertising
+         * {@code <md:RequestedAttribute>} entries on the SP metadata endpoint.
+         */
+        @NestedConfigurationProperty
+        private AttributeConsumingServiceProperties attributeConsumingService =
+                new AttributeConsumingServiceProperties();
+    }
+
+    @Data
+    public static class AttributeConsumingServiceProperties {
+
+        /**
+         * Zero-based {@code index} attribute on {@code <md:AttributeConsumingService>}.
+         */
+        private int index = 0;
+
+        /**
+         * Whether {@code isDefault="true"} is set on {@code <md:AttributeConsumingService>}.
+         */
+        private boolean defaultService = true;
+
+        /**
+         * XML language tag ({@code xml:lang}) applied to {@code <md:ServiceName>} and
+         * {@code <md:ServiceDescription>}.
+         */
+        private String language = "en";
+
+        /**
+         * Human-readable {@code <md:ServiceName>} advertised in SP metadata (defaults to the
+         * registration ID when blank).
+         */
+        private String serviceName;
+
+        /**
+         * Optional {@code <md:ServiceDescription>} advertised in SP metadata.
+         */
+        private String serviceDescription;
+
+        /**
+         * List of {@code <md:RequestedAttribute>} entries advertised inside
+         * {@code <md:AttributeConsumingService>}.
+         */
+        private List<RequestedAttributeProperties> requestedAttributes = new ArrayList<>();
+    }
+
+    @Data
+    public static class RequestedAttributeProperties {
+
+        /**
+         * SAML attribute {@code Name} (required).
+         */
+        private String name;
+
+        /**
+         * Optional human-friendly {@code FriendlyName}.
+         */
+        private String friendlyName;
+
+        /**
+         * SAML attribute {@code NameFormat} URI (defaults to
+         * {@code urn:oasis:names:tc:SAML:2.0:attrname-format:uri}).
+         */
+        private String nameFormat = "urn:oasis:names:tc:SAML:2.0:attrname-format:uri";
+
+        /**
+         * Whether {@code isRequired="true"} is set on {@code <md:RequestedAttribute>}.
+         */
+        private boolean required = false;
+    }
+
+    @Data
+    public static class AuthnRequestProperties {
+
+        /**
+         * Optional default {@code saml2:Issuer} value applied to outgoing {@code AuthnRequest}
+         * messages across all registrations (overriding the registration's SP entity ID).
+         */
+        private String issuer;
+
+        /**
+         * Optional per-registration map of {@code registrationId -> saml2:Issuer} values applied
+         * to outgoing {@code AuthnRequest} messages (takes precedence over {@link #issuer}).
+         */
+        private Map<String, String> issuers = new LinkedHashMap<>();
+
+        /**
+         * Optional {@code ForceAuthn} flag applied to outgoing {@code AuthnRequest} messages.
+         */
+        private Boolean forceAuthn;
+
+        /**
+         * Optional {@code IsPassive} flag applied to outgoing {@code AuthnRequest} messages.
+         */
+        private Boolean isPassive;
     }
 
     @Data
