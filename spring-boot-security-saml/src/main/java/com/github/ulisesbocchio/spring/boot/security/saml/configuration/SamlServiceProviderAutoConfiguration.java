@@ -3,6 +3,12 @@ package com.github.ulisesbocchio.spring.boot.security.saml.configuration;
 import com.github.ulisesbocchio.spring.boot.security.saml.configurer.SamlServiceProviderCustomizer;
 import com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialLoader;
 import com.github.ulisesbocchio.spring.boot.security.saml.properties.SamlSsoProperties;
+import com.github.ulisesbocchio.spring.boot.security.saml.user.DefaultSaml2AuthoritiesExtractor;
+import com.github.ulisesbocchio.spring.boot.security.saml.user.DefaultSaml2UserDetailsMapper;
+import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2AuthoritiesExtractor;
+import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2ResponseAuthenticationConverter;
+import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2UserDetailsMapper;
+import com.github.ulisesbocchio.spring.boot.security.saml.web.SamlUserArgumentResolver;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
@@ -22,13 +28,19 @@ import org.springframework.boot.security.saml2.autoconfigure.Saml2RelyingPartyPr
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.type.AnnotatedTypeMetadata;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.StringUtils;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.Collections;
 import java.util.List;
@@ -65,15 +77,55 @@ public class SamlServiceProviderAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean
+    public Saml2AuthoritiesExtractor saml2AuthoritiesExtractor(SamlSsoProperties properties) {
+        return new DefaultSaml2AuthoritiesExtractor(properties.getUser());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public Saml2UserDetailsMapper saml2UserDetailsMapper(
+            SamlSsoProperties properties,
+            ObjectProvider<UserDetailsService> userDetailsServiceProvider) {
+        SamlSsoProperties.UserProperties userProps = properties.getUser();
+        UserDetailsService uds = userProps.isUseUserDetailsService()
+                ? userDetailsServiceProvider.getIfAvailable()
+                : null;
+        return new DefaultSaml2UserDetailsMapper(userProps.getUsernameAttribute(), uds);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public Saml2ResponseAuthenticationConverter saml2ResponseAuthenticationConverter(
+            Saml2AuthoritiesExtractor authoritiesExtractor,
+            Saml2UserDetailsMapper userDetailsMapper) {
+        return new Saml2ResponseAuthenticationConverter(authoritiesExtractor, userDetailsMapper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public OpenSaml5AuthenticationProvider openSaml5AuthenticationProvider(
+            SamlSsoProperties properties,
+            Saml2ResponseAuthenticationConverter responseAuthenticationConverter) {
+        OpenSaml5AuthenticationProvider provider = new OpenSaml5AuthenticationProvider();
+        if (properties.getUser().isMapResponseAuthentication()) {
+            provider.setResponseAuthenticationConverter(responseAuthenticationConverter);
+        }
+        return provider;
+    }
+
+    @Bean
     @Conditional(RelyingPartyConfiguredCondition.class)
     @ConditionalOnMissingBean(SecurityFilterChain.class)
     @ConditionalOnProperty(prefix = "saml.sso", name = "security-filter-chain-enabled", havingValue = "true", matchIfMissing = true)
     public SecurityFilterChain samlServiceProviderSecurityFilterChain(
             HttpSecurity http,
             SamlSsoProperties properties,
+            OpenSaml5AuthenticationProvider authenticationProvider,
             ObjectProvider<SamlServiceProviderCustomizer> customizers) throws Exception {
 
         http.saml2Login(saml2 -> {
+            saml2.authenticationManager(new ProviderManager(authenticationProvider));
             if (StringUtils.hasText(properties.getDefaultSuccessUrl())) {
                 saml2.defaultSuccessUrl(properties.getDefaultSuccessUrl(), properties.isAlwaysUseDefaultSuccessUrl());
             }
@@ -112,6 +164,27 @@ public class SamlServiceProviderAutoConfiguration {
         });
 
         return http.build();
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(WebMvcConfigurer.class)
+    static class SamlUserWebMvcConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        SamlUserArgumentResolver samlUserArgumentResolver() {
+            return new SamlUserArgumentResolver();
+        }
+
+        @Bean
+        WebMvcConfigurer samlUserWebMvcConfigurer(SamlUserArgumentResolver resolver) {
+            return new WebMvcConfigurer() {
+                @Override
+                public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
+                    resolvers.add(resolver);
+                }
+            };
+        }
     }
 
     /**
