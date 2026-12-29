@@ -59,7 +59,7 @@ OpenSAML 5 artifacts are published in the Shibboleth Maven repository, so declar
     <dependency>
         <groupId>com.github.ulisesbocchio</groupId>
         <artifactId>spring-boot-security-saml-starter</artifactId>
-        <version>2.0.0</version>
+        <version>2.1.0</version>
     </dependency>
 </dependencies>
 ```
@@ -76,7 +76,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.ulisesbocchio:spring-boot-security-saml-starter:2.0.0'
+    implementation 'com.github.ulisesbocchio:spring-boot-security-saml-starter:2.1.0'
 }
 ```
 
