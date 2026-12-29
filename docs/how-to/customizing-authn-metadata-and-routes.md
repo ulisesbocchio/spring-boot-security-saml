@@ -54,7 +54,7 @@ Register one or more `@Bean Saml2AuthnRequestCustomizer` beans (supports `@Order
 @Bean
 Saml2AuthnRequestCustomizer nameIdPolicyCustomizer() {
     return context -> {
-        AuthnRequest authnRequest = context.getAuthenticationRequest();
+        AuthnRequest authnRequest = context.getAuthnRequest();
         authnRequest.setForceAuthn(true);
     };
 }
@@ -78,7 +78,7 @@ saml:
         index: 0
         default-service: true
         service-name: My SAML Service Provider
-        service-name-lang: en
+        language: en
         requested-attributes:
           - name: email
             friendly-name: Email
