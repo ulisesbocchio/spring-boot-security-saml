@@ -146,7 +146,14 @@ def check_markdown_links() -> list[str]:
                 destinations.append(extract_link_destination(ref_match.group(2)))
                 continue
             cleaned = strip_inline_code(line)
-            for m in re.finditer(r"(?<![!\\])\[[^\]]+\]\(([^)]+)\)", cleaned):
+            for m in re.finditer(r"(?<!!)\[[^\]]+\]\(([^)]+)\)", cleaned):
+                # Skip '[' only when preceded by an odd number of backslashes (e.g. '\[', not '\\[')
+                pos = m.start()
+                slashes = 0
+                while pos - 1 - slashes >= 0 and cleaned[pos - 1 - slashes] == "\\":
+                    slashes += 1
+                if slashes % 2 == 1:
+                    continue
                 destinations.append(extract_link_destination(m.group(1)))
 
         for url in destinations:

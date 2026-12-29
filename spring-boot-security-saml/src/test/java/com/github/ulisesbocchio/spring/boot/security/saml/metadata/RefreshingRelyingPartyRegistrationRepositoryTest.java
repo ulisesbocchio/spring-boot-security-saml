@@ -88,7 +88,8 @@ class RefreshingRelyingPartyRegistrationRepositoryTest {
         repo.refreshNow();
         assertThat(loads.get()).isEqualTo(4);
 
-        // Failed manual refreshNow throws to its caller, while regular reads keep serving stale snapshot during backoff
+        // Failed manual refreshNow after TTL expiry throws to its caller, while regular reads keep serving stale snapshot during backoff
+        clock.advance(Duration.ofMinutes(11));
         fail.set(true);
         assertThatThrownBy(repo::refreshNow)
                 .isInstanceOf(IllegalStateException.class)
