@@ -5,7 +5,7 @@
     <groupId>com.github.ulisesbocchio</groupId>
     <artifactId>spring-boot-security-saml-parent</artifactId>
     <packaging>pom</packaging>
-    <version>2.0.0</version>
+    <version>2.0.1-SNAPSHOT</version>
     <name>Spring Boot Security SAML Parent</name>
     <description>Parent POM for Spring Boot Security SAML 2.0 Service Provider integration built on Spring Security SAML2 and OpenSAML 5</description>
     <url>https://github.com/ulisesbocchio/spring-boot-security-saml</url>
@@ -40,7 +40,7 @@
         <url>https://github.com/ulisesbocchio/spring-boot-security-saml</url>
         <connection>scm:git:git://github.com/ulisesbocchio/spring-boot-security-saml.git</connection>
         <developerConnection>scm:git:git@github.com:ulisesbocchio/spring-boot-security-saml.git</developerConnection>
-        <tag>spring-boot-security-saml-parent-2.0.0</tag>
+        <tag>HEAD</tag>
     </scm>
 
     <developers>
