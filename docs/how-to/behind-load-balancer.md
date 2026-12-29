@@ -74,6 +74,6 @@ Absolute redirects must use `https://` and match `allowed-redirect-hosts` (case-
 
 ## Related
 
-- Working sample: `spring-boot-security-saml-demo-reverse-proxy` in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
+- Working sample: [`spring-boot-security-saml-demo-reverse-proxy`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-reverse-proxy) in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
 - [Configuration Properties Reference](../reference/configuration-properties.md)
 - [Architecture & Security Model](../explanation/architecture-and-security.md)

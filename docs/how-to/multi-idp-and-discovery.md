@@ -158,6 +158,6 @@ public class MetadataConfig {
 
 ## Related
 
-- Working sample: `spring-boot-security-saml-demo-multi-idp` in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
+- Working sample: [`spring-boot-security-saml-demo-multi-idp`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-multi-idp) in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
 - [Configuration Properties Reference](../reference/configuration-properties.md)
 - [Architecture & Security Model](../explanation/architecture-and-security.md)

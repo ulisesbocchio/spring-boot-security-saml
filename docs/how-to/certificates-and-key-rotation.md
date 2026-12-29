@@ -114,6 +114,6 @@ Once the IdP has switched over and active sessions have aged out, remove `curren
 
 ## Related
 
-- Working sample: `spring-boot-security-saml-demo-credentials-encrypted` in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
+- Working sample: [`spring-boot-security-saml-demo-credentials-encrypted`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples/tree/master/spring-boot-security-saml-demo-credentials-encrypted) in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples)
 - [Configuration Properties Reference](../reference/configuration-properties.md)
 - [Testing End-to-End with the In-Process Test IdP](testing-with-local-idp.md)
