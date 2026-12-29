@@ -203,6 +203,34 @@ class Saml2CredentialLoaderTest {
                 .hasMessageContaining("exceeds maximum allowed size");
     }
 
+    @Test
+    void loadsPemWithLongBagAttributesAndLeadingNonKeyPemBlock() throws Exception {
+        KeyPair kp = ecKeyPair("secp256r1");
+        X509Certificate cert = selfSigned(kp, "CN=ec-bag", "SHA256withECDSA");
+        String bagPrefix = "Bag Attributes\n    friendlyName: sp-signing-key\n    localKeyID: "
+                + "01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F 10 11 12 13 14\n"
+                + "Key Attributes: <No Attributes>\n";
+        String combined = bagPrefix + toPem(cert) + toPem(new JcaPKCS8Generator(kp.getPrivate(), null));
+        Path pemFile = tempDir.resolve("bag-and-cert.pem");
+        Files.writeString(pemFile, combined, StandardCharsets.US_ASCII);
+
+        PrivateKey loaded = loader.loadPrivateKey(pemFile.toUri().toString(), null);
+        assertThat(loaded).isInstanceOf(ECPrivateKey.class);
+        assertThat(loaded).isEqualTo(kp.getPrivate());
+    }
+
+    @Test
+    void rejectsUnsupportedEd25519PrivateKey() throws Exception {
+        KeyPairGenerator edGen = KeyPairGenerator.getInstance("Ed25519");
+        KeyPair edKp = edGen.generateKeyPair();
+        Path edPem = tempDir.resolve("ed25519.pem");
+        Files.writeString(edPem, toPem(new JcaPKCS8Generator(edKp.getPrivate(), null)), StandardCharsets.US_ASCII);
+
+        assertThatThrownBy(() -> loader.loadPrivateKey(edPem.toUri().toString(), null))
+                .isInstanceOf(Saml2CredentialException.class)
+                .hasMessageContaining("Unsupported private key algorithm");
+    }
+
     private static KeyPair rsaKeyPair(int bits) throws Exception {
         KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
         gen.initialize(bits, RANDOM);

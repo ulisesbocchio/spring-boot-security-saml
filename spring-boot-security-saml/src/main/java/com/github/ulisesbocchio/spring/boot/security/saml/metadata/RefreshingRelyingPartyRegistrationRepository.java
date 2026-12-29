@@ -37,6 +37,7 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
     private final ReentrantLock refreshLock = new ReentrantLock();
 
     private volatile Snapshot snapshot;
+    private volatile FailureState lastFailure;
 
     public RefreshingRelyingPartyRegistrationRepository(
             Supplier<Iterable<RelyingPartyRegistration>> loader,
@@ -77,14 +78,14 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
     }
 
     /**
-     * Force an immediate synchronous refresh of all registrations.
+     * Force an immediate synchronous refresh of all registrations, bypassing any active retry backoff.
      *
      * @throws RuntimeException if the loader fails and no fallback is permitted
      */
     public void refreshNow() {
         refreshLock.lock();
         try {
-            loadAndSwap(clock.instant(), false);
+            loadAndSwap(false);
         } finally {
             refreshLock.unlock();
         }
@@ -103,6 +104,10 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
         Snapshot current = this.snapshot;
         if (current != null && now.isBefore(current.nextRefreshAt)) {
             return current;
+        }
+        FailureState failure = this.lastFailure;
+        if (failure != null && now.isBefore(failure.retryAfter)) {
+            throw failure.exception;
         }
 
         boolean locked = false;
@@ -124,7 +129,11 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
             if (latest != null && lockedNow.isBefore(latest.nextRefreshAt)) {
                 return latest;
             }
-            return loadAndSwap(lockedNow, serveStaleOnError && latest != null);
+            FailureState lockedFailure = this.lastFailure;
+            if (lockedFailure != null && lockedNow.isBefore(lockedFailure.retryAfter)) {
+                throw lockedFailure.exception;
+            }
+            return loadAndSwap(serveStaleOnError && latest != null);
         } finally {
             if (locked) {
                 refreshLock.unlock();
@@ -132,9 +141,10 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
         }
     }
 
-    private Snapshot loadAndSwap(Instant now, boolean allowStaleFallback) {
+    private Snapshot loadAndSwap(boolean allowStaleFallback) {
         try {
             Iterable<RelyingPartyRegistration> loaded = loader.get();
+            Instant completedAt = clock.instant();
             Map<String, RelyingPartyRegistration> byId = new LinkedHashMap<>();
             if (loaded != null) {
                 for (RelyingPartyRegistration registration : loaded) {
@@ -145,19 +155,25 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
             }
             Snapshot updated = new Snapshot(
                     Collections.unmodifiableMap(byId),
-                    now,
-                    now.plus(refreshInterval)
+                    completedAt,
+                    completedAt.plus(refreshInterval)
             );
             this.snapshot = updated;
+            this.lastFailure = null;
             return updated;
         } catch (RuntimeException ex) {
+            Instant failedAt = clock.instant();
             if (allowStaleFallback && this.snapshot != null) {
                 Snapshot stale = this.snapshot;
                 LOGGER.warn("Failed to refresh SAML 2.0 relying party metadata; serving stale snapshot loaded at {} (next retry in {}): {}",
                         stale.loadedAt, retryBackoff, ex.getMessage());
-                Snapshot extended = new Snapshot(stale.byId, stale.loadedAt, now.plus(retryBackoff));
+                Snapshot extended = new Snapshot(stale.byId, stale.loadedAt, failedAt.plus(retryBackoff));
                 this.snapshot = extended;
+                this.lastFailure = null;
                 return extended;
+            }
+            if (!retryBackoff.isZero()) {
+                this.lastFailure = new FailureState(ex, failedAt.plus(retryBackoff));
             }
             throw ex;
         }
@@ -167,5 +183,10 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
             Map<String, RelyingPartyRegistration> byId,
             Instant loadedAt,
             Instant nextRefreshAt) {
+    }
+
+    private record FailureState(
+            RuntimeException exception,
+            Instant retryAfter) {
     }
 }

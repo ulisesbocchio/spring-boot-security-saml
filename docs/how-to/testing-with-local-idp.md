@@ -29,7 +29,7 @@ SamlTestCredentials ecSp  = SamlTestCredentials.generateEc("CN=test-ec-sp");
 // Export to PEM / encrypted PKCS#8 PEM / PKCS#12 in @TempDir for testing Saml2CredentialLoader
 String pemCert = rsaSp.certificatePem();
 String encryptedPemKey = rsaSp.encryptedPrivateKeyPem("test-pass".toCharArray());
-byte[] p12Bytes = rsaSp.toPkcs12("sp-alias", "storepass".toCharArray(), "storepass".toCharArray());
+byte[] p12Bytes = rsaSp.toKeyStoreBytes("PKCS12", "sp-alias", "storepass".toCharArray(), "storepass".toCharArray());
 ```
 
 ### `InMemorySamlTestIdp`

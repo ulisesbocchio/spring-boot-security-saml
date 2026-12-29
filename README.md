@@ -149,7 +149,7 @@ Every guide is self-contained and backed by runnable tests in [`spring-boot-secu
 
 | Artifact | Purpose |
 |---|---|
-| `spring-boot-security-saml-starter` | Drop-in Spring Boot starter (`AutoConfiguration.imports`) pulling in `spring-boot-starter-security-saml2`, `spring-boot-starter-web`, and core. |
+| `spring-boot-security-saml-starter` | Drop-in Spring Boot starter (`AutoConfiguration.imports`) pulling in `spring-boot-starter-security-saml2`, `spring-boot-starter-webmvc`, and core. |
 | `spring-boot-security-saml` | Core library: `SamlSsoProperties`, `@EnableSAMLSSO`, non-invasive `SecurityFilterChain` auto-configuration, `SamlServiceProviderCustomizer`, `Saml2CredentialLoader`, `@SAMLUser`, `IdpDiscoveryService`, `RefreshingRelyingPartyRegistrationRepository`, reverse-proxy resolver, and GraalVM AOT hints. |
 | `spring-boot-security-saml-test` | Test-scoped utilities: `InMemorySamlTestIdp`, `SamlTestCredentials`, and `Saml2MockMvcHelper` for offline OpenSAML 5 integration tests. |
 

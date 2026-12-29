@@ -38,7 +38,9 @@ public class DefaultSaml2UserDetailsMapper implements Saml2UserDetailsMapper {
 
         String username = resolveUsername(nameId, attributes);
         if (userDetailsService == null) {
-            return new Saml2UserDetails(username, registrationId, attributes, sessionIndexes, extractedAuthorities);
+            return new Saml2UserDetails(
+                    username, nameId, registrationId, attributes, sessionIndexes, extractedAuthorities,
+                    true, true, true, true);
         }
 
         UserDetails localUser = userDetailsService.loadUserByUsername(username);
@@ -51,6 +53,7 @@ public class DefaultSaml2UserDetailsMapper implements Saml2UserDetailsMapper {
         }
         return new Saml2UserDetails(
                 localUser.getUsername(),
+                nameId,
                 registrationId,
                 attributes,
                 sessionIndexes,

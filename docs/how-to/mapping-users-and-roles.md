@@ -107,7 +107,7 @@ When `use-user-details-service=true`:
 Every step in the user pipeline is backed by `@ConditionalOnMissingBean`:
 
 - **Custom authority extractor:** Define a `Saml2AuthoritiesExtractor` bean to replace `DefaultSaml2AuthoritiesExtractor`.
-- **Custom principal mapper:** Define a `Saml2UserDetailsMapper` bean to map assertions into your own domain `UserDetails` subclass (compatible with `@SAMLUser`).
+- **Custom principal mapper:** Define a `Saml2UserDetailsMapper` bean to customize how assertion attributes, username, and local account flags are populated into the final `Saml2UserDetails` principal. (If you need a completely different `UserDetails` subclass, register a custom `OpenSaml5AuthenticationProvider` bean with your own response authentication converter — `@SAMLUser` injects any principal instance matching your parameter type.)
 - **Disable library mapping entirely:** Set `saml.sso.user.map-response-authentication=false` (or register your own `OpenSaml5AuthenticationProvider` bean) to use Spring Security 7's raw `Saml2AssertionAuthentication` directly.
 
 ---

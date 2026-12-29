@@ -9,6 +9,7 @@ import com.github.ulisesbocchio.spring.boot.security.saml.user.DefaultSaml2Autho
 import com.github.ulisesbocchio.spring.boot.security.saml.user.DefaultSaml2UserDetailsMapper;
 import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2AuthoritiesExtractor;
 import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2ResponseAuthenticationConverter;
+import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2UserDetails;
 import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2UserDetailsMapper;
 import com.github.ulisesbocchio.spring.boot.security.saml.web.ProxyUrlRelyingPartyRegistrationResolver;
 import com.github.ulisesbocchio.spring.boot.security.saml.web.RedirectUrlValidator;
@@ -34,17 +35,23 @@ import org.springframework.context.annotation.ConditionContext;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.ImportRuntimeHints;
+import org.springframework.core.env.Environment;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
+import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
+import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertionAccessor;
+import org.springframework.security.saml2.provider.service.authentication.logout.OpenSaml5LogoutRequestValidator;
+import org.springframework.security.saml2.provider.service.authentication.logout.Saml2LogoutRequestValidator;
+import org.springframework.security.saml2.provider.service.authentication.logout.Saml2LogoutRequestValidatorParameters;
 import org.springframework.security.saml2.provider.service.metadata.OpenSaml5MetadataResolver;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
-import org.springframework.security.saml2.provider.service.web.OpenSaml5AuthenticationTokenConverter;
-import org.springframework.security.saml2.provider.service.web.authentication.OpenSaml5AuthenticationRequestResolver;
+import org.springframework.security.saml2.provider.service.web.authentication.logout.OpenSaml5LogoutRequestResolver;
 import org.springframework.security.saml2.provider.service.web.metadata.RequestMatcherMetadataResponseResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.StringUtils;
@@ -130,8 +137,14 @@ public class SamlServiceProviderAutoConfiguration {
     @ConditionalOnMissingBean
     public IdpDiscoveryService idpDiscoveryService(
             RelyingPartyRegistrationRepository registrationRepository,
-            SamlSsoProperties properties) {
-        return new IdpDiscoveryService(registrationRepository, properties.getDiscovery().getDisplayNames());
+            SamlSsoProperties properties,
+            Environment environment) {
+        String contextPath = environment.getProperty("server.servlet.context-path", "");
+        return new IdpDiscoveryService(
+                registrationRepository,
+                properties.getDiscovery().getDisplayNames(),
+                contextPath
+        );
     }
 
     @Bean
@@ -160,12 +173,10 @@ public class SamlServiceProviderAutoConfiguration {
 
         final String loginPage = validatedLoginPage;
         http.saml2Login(saml2 -> {
+            // Passing effectiveRepository directly preserves proxy URL resolution AND lets Spring Security
+            // apply any custom loginProcessingUrl / authenticationRequestUriQuery configured by customizers.
             saml2.relyingPartyRegistrationRepository(effectiveRepository);
             saml2.authenticationManager(new ProviderManager(authenticationProvider));
-            if (proxyResolver != null) {
-                saml2.authenticationRequestResolver(new OpenSaml5AuthenticationRequestResolver(proxyResolver));
-                saml2.authenticationConverter(new OpenSaml5AuthenticationTokenConverter(effectiveRepository));
-            }
             if (loginPage != null) {
                 saml2.loginPage(loginPage);
             }
@@ -191,7 +202,16 @@ public class SamlServiceProviderAutoConfiguration {
         }
 
         if (properties.isSingleLogoutEnabled()) {
-            http.saml2Logout(slo -> slo.relyingPartyRegistrationRepository(effectiveRepository));
+            OpenSaml5LogoutRequestResolver logoutRequestResolver =
+                    createNameIdPreservingLogoutRequestResolver(effectiveRepository);
+            Saml2LogoutRequestValidator logoutRequestValidator =
+                    createNameIdPreservingLogoutRequestValidator(new OpenSaml5LogoutRequestValidator());
+            http.saml2Logout(slo -> slo
+                    .relyingPartyRegistrationRepository(effectiveRepository)
+                    .logoutRequest(req -> req
+                            .logoutRequestResolver(logoutRequestResolver)
+                            .logoutRequestValidator(logoutRequestValidator)
+                    ));
         }
 
         if (StringUtils.hasText(properties.getLogoutSuccessUrl())) {
@@ -221,6 +241,64 @@ public class SamlServiceProviderAutoConfiguration {
         });
 
         return http.build();
+    }
+
+    static OpenSaml5LogoutRequestResolver createNameIdPreservingLogoutRequestResolver(
+            RelyingPartyRegistrationRepository repository) {
+        OpenSaml5LogoutRequestResolver resolver = new OpenSaml5LogoutRequestResolver(repository);
+        resolver.setParametersConsumer(params -> {
+            String assertionNameId = extractAssertionNameId(params.getAuthentication());
+            if (StringUtils.hasText(assertionNameId)
+                    && params.getLogoutRequest() != null
+                    && params.getLogoutRequest().getNameID() != null) {
+                params.getLogoutRequest().getNameID().setValue(assertionNameId);
+            }
+        });
+        return resolver;
+    }
+
+    static Saml2LogoutRequestValidator createNameIdPreservingLogoutRequestValidator(
+            Saml2LogoutRequestValidator delegate) {
+        return parameters -> {
+            Authentication auth = parameters.getAuthentication();
+            String assertionNameId = extractAssertionNameId(auth);
+            if (auth instanceof Saml2AssertionAuthentication assertionAuth
+                    && StringUtils.hasText(assertionNameId)
+                    && !assertionNameId.equals(auth.getName())) {
+                Saml2AssertionAuthentication nameIdAuth = new Saml2AssertionAuthentication(
+                        assertionNameId,
+                        assertionAuth.getCredentials(),
+                        assertionAuth.getAuthorities(),
+                        assertionAuth.getRelyingPartyRegistrationId()
+                );
+                return delegate.validate(new Saml2LogoutRequestValidatorParameters(
+                        parameters.getLogoutRequest(),
+                        parameters.getRelyingPartyRegistration(),
+                        nameIdAuth
+                ));
+            }
+            return delegate.validate(parameters);
+        };
+    }
+
+    private static String extractAssertionNameId(Authentication authentication) {
+        if (authentication == null) {
+            return null;
+        }
+        if (authentication instanceof Saml2AssertionAuthentication assertionAuth
+                && assertionAuth.getCredentials() != null
+                && StringUtils.hasText(assertionAuth.getCredentials().getNameId())) {
+            return assertionAuth.getCredentials().getNameId();
+        }
+        if (authentication.getCredentials() instanceof Saml2ResponseAssertionAccessor accessor
+                && StringUtils.hasText(accessor.getNameId())) {
+            return accessor.getNameId();
+        }
+        if (authentication.getPrincipal() instanceof Saml2UserDetails userDetails
+                && StringUtils.hasText(userDetails.getNameId())) {
+            return userDetails.getNameId();
+        }
+        return null;
     }
 
     @Configuration(proxyBeanMethods = false)

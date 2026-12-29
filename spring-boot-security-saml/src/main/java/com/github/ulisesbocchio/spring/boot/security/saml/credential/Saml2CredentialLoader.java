@@ -327,8 +327,9 @@ public class Saml2CredentialLoader {
     }
 
     private boolean isPemContent(byte[] bytes) {
-        String prefix = new String(bytes, 0, Math.min(bytes.length, 64), StandardCharsets.US_ASCII);
-        return prefix.contains("-----BEGIN ");
+        // bytes is already bounded by MAX_PRIVATE_KEY_BYTES (1 MiB); scan full content so
+        // openssl pkcs12 Bag Attributes preceding the PEM header are detected cleanly.
+        return new String(bytes, StandardCharsets.US_ASCII).contains("-----BEGIN ");
     }
 
     private PrivateKey parsePemPrivateKey(byte[] pemBytes, char[] passphrase) {
@@ -336,31 +337,37 @@ public class Saml2CredentialLoader {
         JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
         try (PEMParser parser = new PEMParser(
                 new InputStreamReader(new ByteArrayInputStream(pemBytes), StandardCharsets.US_ASCII))) {
-            Object object = parser.readObject();
-            if (object == null) {
-                throw new Saml2CredentialException("No PEM private key object found");
+            Object object;
+            String lastSkippedType = null;
+            while ((object = parser.readObject()) != null) {
+                if (object instanceof PrivateKeyInfo keyInfo) {
+                    return converter.getPrivateKey(keyInfo);
+                }
+                if (object instanceof PKCS8EncryptedPrivateKeyInfo encryptedInfo) {
+                    requirePassphrase(passphrase);
+                    InputDecryptorProvider decryptor = new JceOpenSSLPKCS8DecryptorProviderBuilder()
+                            .setProvider(BC_PROVIDER)
+                            .build(passphrase);
+                    return converter.getPrivateKey(encryptedInfo.decryptPrivateKeyInfo(decryptor));
+                }
+                if (object instanceof PEMKeyPair keyPair) {
+                    return converter.getPrivateKey(keyPair.getPrivateKeyInfo());
+                }
+                if (object instanceof PEMEncryptedKeyPair encryptedKeyPair) {
+                    requirePassphrase(passphrase);
+                    var decryptor = new JcePEMDecryptorProviderBuilder()
+                            .setProvider(BC_PROVIDER)
+                            .build(passphrase);
+                    return converter.getPrivateKey(encryptedKeyPair.decryptKeyPair(decryptor).getPrivateKeyInfo());
+                }
+                // Skip non-key PEM blocks such as EC PARAMETERS (ASN1ObjectIdentifier / X9ECParameters)
+                // or accompanying certificates before the private key block.
+                lastSkippedType = object.getClass().getSimpleName();
             }
-            if (object instanceof PrivateKeyInfo keyInfo) {
-                return converter.getPrivateKey(keyInfo);
+            if (lastSkippedType != null) {
+                throw new Saml2CredentialException("Unsupported PEM object type: " + lastSkippedType);
             }
-            if (object instanceof PKCS8EncryptedPrivateKeyInfo encryptedInfo) {
-                requirePassphrase(passphrase);
-                InputDecryptorProvider decryptor = new JceOpenSSLPKCS8DecryptorProviderBuilder()
-                        .setProvider(BC_PROVIDER)
-                        .build(passphrase);
-                return converter.getPrivateKey(encryptedInfo.decryptPrivateKeyInfo(decryptor));
-            }
-            if (object instanceof PEMKeyPair keyPair) {
-                return converter.getPrivateKey(keyPair.getPrivateKeyInfo());
-            }
-            if (object instanceof PEMEncryptedKeyPair encryptedKeyPair) {
-                requirePassphrase(passphrase);
-                var decryptor = new JcePEMDecryptorProviderBuilder()
-                        .setProvider(BC_PROVIDER)
-                        .build(passphrase);
-                return converter.getPrivateKey(encryptedKeyPair.decryptKeyPair(decryptor).getPrivateKeyInfo());
-            }
-            throw new Saml2CredentialException("Unsupported PEM object type: " + object.getClass().getSimpleName());
+            throw new Saml2CredentialException("No PEM private key object found");
         } catch (Saml2CredentialException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -399,6 +406,9 @@ public class Saml2CredentialLoader {
                 throw new Saml2CredentialException(
                         "EC private key size (" + bits + " bits) is below configured minimum (" + minEcKeyBits + " bits)");
             }
+        } else {
+            throw new Saml2CredentialException(
+                    "Unsupported private key algorithm '" + privateKey.getAlgorithm() + "': only RSA and EC private keys are supported");
         }
     }
 
@@ -418,7 +428,8 @@ public class Saml2CredentialLoader {
         } else if (privateKey instanceof ECPrivateKey) {
             sigAlg = "SHA256withECDSA";
         } else {
-            return;
+            throw new Saml2CredentialException(
+                    "Unsupported private key algorithm '" + privateKey.getAlgorithm() + "' for certificate keypair verification");
         }
         try {
             byte[] challenge = "spring-boot-security-saml-keypair-check".getBytes(StandardCharsets.UTF_8);

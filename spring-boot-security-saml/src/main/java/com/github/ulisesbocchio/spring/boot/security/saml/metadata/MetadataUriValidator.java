@@ -94,16 +94,42 @@ public final class MetadataUriValidator {
         if (isObfuscatedNumericIp(normalized)) {
             return true;
         }
-        // Only inspect numeric IP literals directly so validation never blocks on DNS lookups
         if (isIpLiteral(normalized)) {
             try {
                 InetAddress address = InetAddress.getByName(normalized);
-                return address.isLinkLocalAddress() || address.isAnyLocalAddress() || address.isMulticastAddress();
+                return isBlockedAddress(address);
             } catch (Exception ignored) {
                 return true;
             }
         }
+        // For DNS hostnames, check any locally resolvable addresses to catch DNS aliases pointing
+        // to cloud-metadata or link-local endpoints without failing offline/unresolvable test hosts.
+        try {
+            for (InetAddress address : InetAddress.getAllByName(normalized)) {
+                if (isBlockedAddress(address)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+            // Hostname is not currently resolvable in this environment; allow syntactic validation to pass.
+        }
         return false;
+    }
+
+    private static boolean isBlockedAddress(InetAddress address) {
+        if (address.isLinkLocalAddress() || address.isAnyLocalAddress() || address.isMulticastAddress()) {
+            return true;
+        }
+        // AWS EC2 IPv6 Instance Metadata Service (IMDSv2): fd00:ec2::254
+        byte[] bytes = address.getAddress();
+        return bytes.length == 16
+                && bytes[0] == (byte) 0xfd
+                && bytes[1] == 0x00
+                && bytes[2] == 0x0e
+                && bytes[3] == (byte) 0xc2
+                && bytes[4] == 0 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0
+                && bytes[8] == 0 && bytes[9] == 0 && bytes[10] == 0 && bytes[11] == 0
+                && bytes[12] == 0 && bytes[13] == 0 && bytes[14] == 0x02 && bytes[15] == 0x54;
     }
 
     private static boolean isObfuscatedNumericIp(String host) {

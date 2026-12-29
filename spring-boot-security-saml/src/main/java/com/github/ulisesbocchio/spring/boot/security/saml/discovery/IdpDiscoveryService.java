@@ -5,6 +5,7 @@ import org.springframework.security.saml2.provider.service.registration.RelyingP
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriUtils;
 
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,17 +26,26 @@ public class IdpDiscoveryService {
 
     private final RelyingPartyRegistrationRepository registrationRepository;
     private final Map<String, String> displayNames;
+    private final String contextPath;
 
     public IdpDiscoveryService(RelyingPartyRegistrationRepository registrationRepository) {
-        this(registrationRepository, Map.of());
+        this(registrationRepository, Map.of(), "");
     }
 
     public IdpDiscoveryService(
             RelyingPartyRegistrationRepository registrationRepository,
             Map<String, String> displayNames) {
+        this(registrationRepository, displayNames, "");
+    }
+
+    public IdpDiscoveryService(
+            RelyingPartyRegistrationRepository registrationRepository,
+            Map<String, String> displayNames,
+            String contextPath) {
         this.registrationRepository = Objects.requireNonNull(
                 registrationRepository, "registrationRepository must not be null");
         this.displayNames = displayNames == null ? Map.of() : Map.copyOf(displayNames);
+        this.contextPath = normalizeContextPath(contextPath);
     }
 
     /**
@@ -74,14 +84,29 @@ public class IdpDiscoveryService {
                 : "";
         String configuredName = displayNames.get(id);
         String displayName = StringUtils.hasText(configuredName) ? configuredName.trim() : id;
-        String encodedQueryId = UriUtils.encodeQueryParam(id, StandardCharsets.UTF_8);
+        // Encode '+' as '%2B' (and spaces as '%20') so servlet query parsing preserves literal '+' in registrationId
+        String encodedQueryId = URLEncoder.encode(id, StandardCharsets.UTF_8).replace("+", "%20");
         String encodedPathId = UriUtils.encodePathSegment(id, StandardCharsets.UTF_8);
         return new IdentityProviderSummary(
                 id,
                 entityId,
                 displayName,
-                DEFAULT_AUTHENTICATE_URI_PREFIX + encodedQueryId,
-                DEFAULT_METADATA_URI_PREFIX + encodedPathId
+                contextPath + DEFAULT_AUTHENTICATE_URI_PREFIX + encodedQueryId,
+                contextPath + DEFAULT_METADATA_URI_PREFIX + encodedPathId
         );
+    }
+
+    private static String normalizeContextPath(String rawContextPath) {
+        if (!StringUtils.hasText(rawContextPath)) {
+            return "";
+        }
+        String trimmed = rawContextPath.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
     }
 }

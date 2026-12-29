@@ -6,8 +6,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
 import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertion;
 import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertionAccessor;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -63,17 +66,41 @@ class SamlUserArgumentResolverTest {
         mockMvc.perform(get("/assertion"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("alice@example.org"));
+
+        mockMvc.perform(get("/optional-wrapper"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("alice@example.org"));
+
+        // Incompatible concrete UserDetails subtype (Spring's User) must resolve via handleMissing, not MVC type mismatch
+        mockMvc.perform(get("/concrete-user"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("none"));
+        assertThatThrownBy(() -> mockMvc.perform(get("/concrete-user-required")))
+                .hasCauseInstanceOf(AccessDeniedException.class);
     }
 
     @Test
-    void returnsNullForOptionalAndThrowsForRequiredWhenUnauthenticated() throws Exception {
+    void rejectsNonSamlAuthenticationAndSupportsEmptyOptional() throws Exception {
         SecurityContextHolder.clearContext();
 
         mockMvc.perform(get("/optional"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("none"));
 
+        mockMvc.perform(get("/optional-wrapper"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("empty"));
+
         assertThatThrownBy(() -> mockMvc.perform(get("/required")))
+                .hasCauseInstanceOf(AccessDeniedException.class);
+
+        // Non-SAML authentication must not satisfy @SAMLUser
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("local-user", "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+        mockMvc.perform(get("/optional-wrapper"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("empty"));
+        assertThatThrownBy(() -> mockMvc.perform(get("/required-string")))
                 .hasCauseInstanceOf(AccessDeniedException.class);
     }
 
@@ -100,8 +127,28 @@ class SamlUserArgumentResolverTest {
             return user == null ? "none" : user.getUsername();
         }
 
+        @GetMapping("/optional-wrapper")
+        String optionalWrapper(@SAMLUser Optional<Saml2UserDetails> user) {
+            return user.map(Saml2UserDetails::getUsername).orElse("empty");
+        }
+
         @GetMapping("/required")
         String required(@SAMLUser(required = true) Saml2UserDetails user) {
+            return user.getUsername();
+        }
+
+        @GetMapping("/required-string")
+        String requiredString(@SAMLUser(required = true) String username) {
+            return username;
+        }
+
+        @GetMapping("/concrete-user")
+        String concreteUser(@SAMLUser User user) {
+            return user == null ? "none" : user.getUsername();
+        }
+
+        @GetMapping("/concrete-user-required")
+        String concreteUserRequired(@SAMLUser(required = true) User user) {
             return user.getUsername();
         }
     }

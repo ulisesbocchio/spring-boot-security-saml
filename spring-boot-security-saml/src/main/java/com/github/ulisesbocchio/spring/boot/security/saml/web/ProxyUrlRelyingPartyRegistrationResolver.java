@@ -30,6 +30,10 @@ public class ProxyUrlRelyingPartyRegistrationResolver implements RelyingPartyReg
     private final RelyingPartyRegistrationRepository repository;
     private final DefaultRelyingPartyRegistrationResolver delegate;
     private final String externalBaseUrl;
+    private final String baseScheme;
+    private final String baseHost;
+    private final String basePort;
+    private final String basePath;
 
     public ProxyUrlRelyingPartyRegistrationResolver(
             RelyingPartyRegistrationRepository repository,
@@ -37,6 +41,15 @@ public class ProxyUrlRelyingPartyRegistrationResolver implements RelyingPartyReg
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.delegate = new DefaultRelyingPartyRegistrationResolver(repository);
         this.externalBaseUrl = normalizeBaseUrl(externalBaseUrl);
+        URI parsed = URI.create(this.externalBaseUrl);
+        this.baseScheme = parsed.getScheme();
+        this.baseHost = parsed.getHost();
+        int port = parsed.getPort();
+        boolean isDefaultPort = port == -1
+                || ("https".equalsIgnoreCase(this.baseScheme) && port == 443)
+                || ("http".equalsIgnoreCase(this.baseScheme) && port == 80);
+        this.basePort = isDefaultPort ? "" : ":" + port;
+        this.basePath = parsed.getRawPath() == null ? "" : parsed.getRawPath();
     }
 
     @Override
@@ -109,6 +122,10 @@ public class ProxyUrlRelyingPartyRegistrationResolver implements RelyingPartyReg
         }
         return template
                 .replace("{baseUrl}", externalBaseUrl)
+                .replace("{baseScheme}", baseScheme)
+                .replace("{baseHost}", baseHost)
+                .replace("{basePort}", basePort)
+                .replace("{basePath}", basePath)
                 .replace("{registrationId}", registrationId);
     }
 

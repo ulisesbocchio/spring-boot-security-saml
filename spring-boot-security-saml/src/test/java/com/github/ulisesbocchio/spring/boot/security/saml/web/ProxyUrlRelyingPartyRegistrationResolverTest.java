@@ -56,4 +56,24 @@ class ProxyUrlRelyingPartyRegistrationResolverTest {
         assertThat(wrappedRepo.findByRegistrationId("demo").getAssertionConsumerServiceLocation())
                 .isEqualTo("https://app.example.com/portal/login/saml2/sso/demo");
     }
+
+    @Test
+    void expandsSchemeHostPortAndPathPlaceholders() {
+        RelyingPartyRegistration templated = RelyingPartyRegistration.withRegistrationId("edge")
+                .entityId("{baseScheme}://{baseHost}{basePort}{basePath}/metadata/{registrationId}")
+                .assertionConsumerServiceLocation("{baseScheme}://{baseHost}{basePort}{basePath}/login/saml2/sso/{registrationId}")
+                .assertingPartyMetadata(p -> p
+                        .entityId("https://idp.example.org/metadata")
+                        .singleSignOnServiceLocation("https://idp.example.org/sso")
+                        .wantAuthnRequestsSigned(false))
+                .build();
+
+        var repo = new InMemoryRelyingPartyRegistrationRepository(templated);
+        var resolver = new ProxyUrlRelyingPartyRegistrationResolver(repo, "https://edge.example.com:8443/app/");
+
+        RelyingPartyRegistration resolved = resolver.asRepository().findByRegistrationId("edge");
+        assertThat(resolved.getEntityId()).isEqualTo("https://edge.example.com:8443/app/metadata/edge");
+        assertThat(resolved.getAssertionConsumerServiceLocation())
+                .isEqualTo("https://edge.example.com:8443/app/login/saml2/sso/edge");
+    }
 }

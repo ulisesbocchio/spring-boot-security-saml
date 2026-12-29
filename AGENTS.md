@@ -17,7 +17,7 @@ This repository provides Spring Boot 4 / Spring Security 7 SAML 2.0 Service Prov
 
 ## Repository map
 - `spring-boot-security-saml/`: core library (`com.github.ulisesbocchio.spring.boot.security.saml`); `@EnableSAMLSSO`, `SamlSsoProperties`, auto-configuration, `Saml2CredentialLoader`, `@SAMLUser` & user mapping, `IdpDiscoveryService`, `RefreshingRelyingPartyRegistrationRepository`, `ProxyUrlRelyingPartyRegistrationResolver`, `SamlServiceProviderCustomizer`, and `SamlServiceProviderRuntimeHints`.
-- `spring-boot-security-saml-starter/`: Spring Boot starter packaging (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`) pulling in `spring-boot-starter-security-saml2`, `spring-boot-starter-web`, and core.
+- `spring-boot-security-saml-starter/`: Spring Boot starter packaging (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`) pulling in `spring-boot-starter-security-saml2`, `spring-boot-starter-webmvc`, and core.
 - `spring-boot-security-saml-test/`: in-process OpenSAML 5 Test IdP (`InMemorySamlTestIdp`), ephemeral certificate/keypair generators (`SamlTestCredentials`), and MockMvc SAML 2.0 test utilities (`Saml2MockMvcHelper`).
 - `docs/`: Diátaxis documentation (`tutorials/`, `how-to/`, `reference/`, `migration/`, `explanation/`).
 - `scripts/verify-docs.py`: automated documentation verifier checking relative Markdown links, strict GitHub heading anchors, 100% parity between `spring-configuration-metadata.json` and `docs/reference/configuration-properties.md`, and class references in `docs/reference/extension-points-and-beans.md`.
@@ -27,7 +27,7 @@ This repository provides Spring Boot 4 / Spring Security 7 SAML 2.0 Service Prov
 Both repositories are integral to library validation. Library unit tests alone are not sufficient evidence that application integrations work.
 
 - Library CI (`.github/workflows/maven.yml`) checks out the same-named samples branch when it exists, otherwise samples `master`. It runs library `verify`, runs `python3 scripts/verify-docs.py`, installs with `-DskipTests`, then runs the samples reactor against that exact build (`-Dspring.boot.security.saml.version=<version>`).
-- Samples CI (`../spring-boot-security-saml-samples/.github/workflows/test.yml`) builds library `master` for samples `master`. Other branches build a matching library branch if present, otherwise use the release pinned in the parent POM (falling back to library `master` when the POM version is `-SNAPSHOT`). Selected library commits and versions are logged.
+- Samples CI (`../spring-boot-security-saml-samples/.github/workflows/test.yml`) builds library `master` for samples `master`. Other branches build a matching library branch if present, otherwise use the release pinned in the parent POM. Selected library commits and versions are logged.
 - Both workflows use Java 17, 21, and 25 on Zulu and Temurin, with actions pinned to immutable commit SHAs and `persist-credentials: false`.
 - For changes affecting application behavior, validate the locally built library against the samples and extend the relevant integration test.
 

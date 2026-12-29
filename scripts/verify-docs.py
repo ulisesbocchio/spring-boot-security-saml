@@ -87,6 +87,7 @@ def strip_inline_code(line: str) -> str:
             ticks = line[i:j]
             end = line.find(ticks, j)
             if end != -1:
+                out.append("CODE")
                 i = end + len(ticks)
                 continue
         out.append(line[i])

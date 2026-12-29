@@ -4,6 +4,7 @@ import com.github.ulisesbocchio.spring.boot.security.saml.configurer.SamlService
 import com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialLoader;
 import com.github.ulisesbocchio.spring.boot.security.saml.discovery.IdpDiscoveryService;
 import com.github.ulisesbocchio.spring.boot.security.saml.properties.SamlSsoProperties;
+import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2UserDetails;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
@@ -15,14 +16,41 @@ import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.saml2.core.Saml2X509Credential;
+import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
+import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertion;
+import org.springframework.security.saml2.provider.service.authentication.logout.Saml2LogoutRequest;
+import org.springframework.security.saml2.provider.service.authentication.logout.Saml2LogoutRequestValidator;
+import org.springframework.security.saml2.provider.service.authentication.logout.Saml2LogoutRequestValidatorParameters;
+import org.springframework.security.saml2.provider.service.authentication.logout.Saml2LogoutValidatorResult;
 import org.springframework.security.saml2.provider.service.registration.InMemoryRelyingPartyRegistrationRepository;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistration;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
+import org.springframework.security.saml2.provider.service.registration.Saml2MessageBinding;
 import org.springframework.security.web.SecurityFilterChain;
 
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -148,6 +176,69 @@ class SamlServiceProviderAutoConfigurationTest {
                 .withUserConfiguration(RelyingPartyConfig.class)
                 .withPropertyValues("saml.sso.default-success-url=//evil.example/phish")
                 .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void preservesAssertionNameIdForSingleLogoutWhenUsernameAttributeOverridesUsername() throws Exception {
+        KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
+        gen.initialize(2048, new SecureRandom());
+        KeyPair kp = gen.generateKeyPair();
+        Instant now = Instant.now();
+        X509Certificate cert = new JcaX509CertificateConverter().getCertificate(
+                new JcaX509v3CertificateBuilder(
+                        new X500Name("CN=slo-sp"),
+                        new BigInteger(128, new SecureRandom()).abs(),
+                        Date.from(now.minus(1, ChronoUnit.HOURS)),
+                        Date.from(now.plus(1, ChronoUnit.DAYS)),
+                        new X500Name("CN=slo-sp"),
+                        kp.getPublic()
+                ).build(new JcaContentSignerBuilder("SHA256withRSA").build(kp.getPrivate()))
+        );
+
+        RelyingPartyRegistration registration = RelyingPartyRegistration.withRegistrationId("test")
+                .entityId("https://sp.example.org/saml2/metadata")
+                .assertionConsumerServiceLocation("https://sp.example.org/login/saml2/sso/test")
+                .singleLogoutServiceLocation("https://sp.example.org/logout/saml2/slo")
+                .signingX509Credentials(c -> c.add(Saml2X509Credential.signing(kp.getPrivate(), cert)))
+                .assertingPartyMetadata(party -> party
+                        .entityId("https://idp.example.org/metadata")
+                        .singleSignOnServiceLocation("https://idp.example.org/sso")
+                        .singleLogoutServiceLocation("https://idp.example.org/slo")
+                        .singleLogoutServiceBinding(Saml2MessageBinding.POST)
+                        .wantAuthnRequestsSigned(false))
+                .build();
+
+        Saml2ResponseAssertion assertion = Saml2ResponseAssertion.withResponseValue("<saml2p:Response/>")
+                .nameId("opaque-idp-sub-99")
+                .attributes(Map.of("email", List.of("alice@example.org")))
+                .sessionIndexes(List.of("sess-1"))
+                .build();
+        Saml2UserDetails user = new Saml2UserDetails(
+                "alice@example.org", "opaque-idp-sub-99", "test",
+                assertion.getAttributes(), assertion.getSessionIndexes(),
+                List.of(new SimpleGrantedAuthority("ROLE_USER")), true, true, true, true);
+        Saml2AssertionAuthentication auth = new Saml2AssertionAuthentication(
+                user, assertion, user.getAuthorities(), "test");
+
+        // Outbound SLO LogoutRequest must emit opaque-idp-sub-99 (the assertion NameID), not alice@example.org
+        var resolver = SamlServiceProviderAutoConfiguration.createNameIdPreservingLogoutRequestResolver(
+                new InMemoryRelyingPartyRegistrationRepository(registration));
+        Saml2LogoutRequest outbound = resolver.resolve(new MockHttpServletRequest("POST", "/logout"), auth);
+        assertThat(outbound).isNotNull();
+        String xml = new String(Base64.getDecoder().decode(outbound.getSamlRequest()), StandardCharsets.UTF_8);
+        assertThat(xml).contains("opaque-idp-sub-99").doesNotContain("alice@example.org");
+
+        // Inbound SLO validator must receive authentication with getName() == opaque-idp-sub-99
+        AtomicReference<String> seenAuthName = new AtomicReference<>();
+        Saml2LogoutRequestValidator validator = SamlServiceProviderAutoConfiguration
+                .createNameIdPreservingLogoutRequestValidator(params -> {
+                    seenAuthName.set(params.getAuthentication().getName());
+                    return Saml2LogoutValidatorResult.success();
+                });
+        Saml2LogoutValidatorResult result = validator.validate(
+                new Saml2LogoutRequestValidatorParameters(outbound, registration, auth));
+        assertThat(result.hasErrors()).isFalse();
+        assertThat(seenAuthName.get()).isEqualTo("opaque-idp-sub-99");
     }
 
     @Configuration(proxyBeanMethods = false)

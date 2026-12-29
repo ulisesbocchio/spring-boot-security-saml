@@ -119,7 +119,7 @@ Spring Security 7 uses standardized SAML 2.0 Service Provider paths:
 - **CSRF is preserved by default** (never globally disabled).
 - **Open-redirect protection** validates `default-success-url`, `default-failure-url`, `logout-success-url`, and `discovery.login-page`.
 - **SSRF protection** restricts private-key/keystore locations to local resources (`KeyResourceLocations`) and blocks link-local/cloud-metadata hosts on remote metadata URIs (`MetadataUriValidator`).
-- **Minimum key strength & keypair matching** enforced by default (`>= 2048`-bit RSA, `>= 256`-bit EC).
+- **Minimum key strength & keypair matching** enforced by default (`>= 2048`-bit RSA, `>= 256`-bit EC) for credentials loaded via `Saml2CredentialLoader` (Spring Boot's built-in `spring.security.saml2.relyingparty.*` property loader does not run those checks; see [Certificates, Encrypted Keys & Key Rotation](../how-to/certificates-and-key-rotation.md)).
 - **No committed test keys**: `spring-boot-security-saml-test` generates fresh ephemeral keys per test run.
 
 ---
