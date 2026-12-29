@@ -38,6 +38,20 @@ class IdpDiscoveryServiceTest {
         assertThat(service.findIdentityProvider("missing")).isEmpty();
     }
 
+    @Test
+    void encodesPlusInQueryParamAndPrependsServletContextPath() {
+        RelyingPartyRegistration plusId = registration("corp+eu", "https://eu.example.com/idp");
+        IdpDiscoveryService service = new IdpDiscoveryService(
+                new InMemoryRelyingPartyRegistrationRepository(plusId),
+                Map.of(),
+                "/portal/"
+        );
+
+        IdentityProviderSummary summary = service.findIdentityProvider("corp+eu").orElseThrow();
+        assertThat(summary.loginUrl()).isEqualTo("/portal/saml2/authenticate?registrationId=corp%2Beu");
+        assertThat(summary.metadataUrl()).isEqualTo("/portal/saml2/service-provider-metadata/corp+eu");
+    }
+
     private static RelyingPartyRegistration registration(String id, String idpEntityId) {
         return RelyingPartyRegistration.withRegistrationId(id)
                 .entityId("https://sp.example.org/" + id)

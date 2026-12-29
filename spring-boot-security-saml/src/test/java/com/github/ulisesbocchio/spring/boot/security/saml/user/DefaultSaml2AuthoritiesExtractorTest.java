@@ -55,4 +55,19 @@ class DefaultSaml2AuthoritiesExtractorTest {
                 .extracting(GrantedAuthority::getAuthority)
                 .containsExactly("ROLE_GUEST");
     }
+
+    @Test
+    void nonEmptyAllowlistWithOnlyBlankEntriesFailsClosed() {
+        SamlSsoProperties.UserProperties props = new SamlSsoProperties.UserProperties();
+        props.setAuthorityAttributes(List.of("groups"));
+        props.setAllowedAuthorities(List.of("   ", ""));
+        props.setIncludeDefaultAuthorities(false);
+        props.setDefaultAuthorities(List.of());
+
+        DefaultSaml2AuthoritiesExtractor extractor = new DefaultSaml2AuthoritiesExtractor(props);
+        var granted = extractor.extractAuthorities("okta", "alice", Map.of(
+                "groups", List.of("admin", "superuser")
+        ));
+        assertThat(granted).isEmpty();
+    }
 }

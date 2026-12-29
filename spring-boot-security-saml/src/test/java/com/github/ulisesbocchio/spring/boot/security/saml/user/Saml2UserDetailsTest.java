@@ -74,4 +74,24 @@ class Saml2UserDetailsTest {
             assertThat(deserialized).isEqualTo(original);
         }
     }
+
+    @Test
+    void equalsAndHashCodeUseStableIdentityFieldsAcrossSessions() {
+        Saml2UserDetails session1 = new Saml2UserDetails(
+                "alice@example.org", "sub-123", "okta",
+                Map.of("login", List.of("1")), List.of("sess-1"),
+                List.of(new SimpleGrantedAuthority("ROLE_USER")), true, true, true, true);
+        Saml2UserDetails session2 = new Saml2UserDetails(
+                "alice@example.org", "sub-123", "okta",
+                Map.of("login", List.of("2")), List.of("sess-2"),
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")), true, true, true, true);
+        Saml2UserDetails otherIdp = new Saml2UserDetails(
+                "alice@example.org", "sub-123", "entra",
+                Map.of(), List.of("sess-3"), List.of(), true, true, true, true);
+
+        assertThat(session1).isEqualTo(session2);
+        assertThat(session1.hashCode()).isEqualTo(session2.hashCode());
+        assertThat(session1.getNameId()).isEqualTo("sub-123");
+        assertThat(session1).isNotEqualTo(otherIdp);
+    }
 }

@@ -60,6 +60,22 @@ public class IdpSelectionController {
 }
 ```
 
+With `spring-boot-starter-thymeleaf`, create `src/main/resources/templates/idpselection.html`:
+
+```html
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<h1>Sign in with your organization</h1>
+<ul>
+    <li th:each="idp : ${idps}">
+        <a th:href="${idp.loginUrl()}" th:text="${idp.displayName()}">Sign in</a>
+    </li>
+</ul>
+</body>
+</html>
+```
+
 Or expose JSON for a SPA frontend:
 
 ```java
@@ -74,8 +90,8 @@ Each `IdentityProviderSummary` record contains:
 - `registrationId()` — Spring Security registration ID (`okta`)
 - `entityId()` — Asserting Party entity ID
 - `displayName()` — Configured display name from `saml.sso.discovery.display-names` (defaults to `registrationId`)
-- `loginUrl()` — `/saml2/authenticate?registrationId=okta`
-- `metadataUrl()` — `/saml2/service-provider-metadata/okta`
+- `loginUrl()` — `/saml2/authenticate?registrationId=okta` (automatically prefixed with `server.servlet.context-path` when configured)
+- `metadataUrl()` — `/saml2/service-provider-metadata/okta` (automatically prefixed with `server.servlet.context-path` when configured)
 
 > **Note:** `IdpDiscoveryService` enumerates registrations whenever the underlying `RelyingPartyRegistrationRepository` implements `Iterable<RelyingPartyRegistration>` (such as Spring Security's `InMemoryRelyingPartyRegistrationRepository` or this library's `RefreshingRelyingPartyRegistrationRepository`).
 
@@ -92,15 +108,29 @@ Wrap your metadata loader in `RefreshingRelyingPartyRegistrationRepository` and 
 public class MetadataConfig {
 
     @Bean
-    RelyingPartyRegistrationRepository relyingPartyRegistrationRepository(SamlSsoProperties props) {
+    RelyingPartyRegistrationRepository relyingPartyRegistrationRepository(
+            SamlSsoProperties props,
+            Saml2CredentialLoader credentialLoader) {
         SamlSsoProperties.MetadataProperties meta = props.getMetadata();
         String oktaUri = MetadataUriValidator.validate(
                 "https://corp.okta.com/app/metadata", meta.isAllowInsecureHttp());
+        String entraUri = MetadataUriValidator.validate(
+                "https://login.microsoftonline.com/<tenant-id>/federationmetadata/2007-06/federationmetadata.xml",
+                meta.isAllowInsecureHttp());
+
+        // Load SP signing credentials once (if your IdPs require signed AuthnRequests or SLO)
+        var spSigning = credentialLoader.loadSigningCredential(
+                "file:/etc/saml/sp-signing.pem", "file:/etc/saml/sp-signing.crt", null);
 
         return new RefreshingRelyingPartyRegistrationRepository(
                 () -> List.of(
                         RelyingPartyRegistrations.fromMetadataLocation(oktaUri)
                                 .registrationId("okta")
+                                .signingX509Credentials(c -> c.add(spSigning.credential()))
+                                .build(),
+                        RelyingPartyRegistrations.fromMetadataLocation(entraUri)
+                                .registrationId("entra")
+                                .signingX509Credentials(c -> c.add(spSigning.credential()))
                                 .build()
                 ),
                 meta.getRefreshInterval(),

@@ -19,6 +19,7 @@ import java.lang.annotation.Target;
  *     <li>{@link org.springframework.security.core.userdetails.UserDetails}</li>
  *     <li>{@link org.springframework.security.core.Authentication}</li>
  *     <li>{@link String} (resolves to the authenticated username / NameID)</li>
+ *     <li>{@link java.util.Optional} wrapping any of the supported types above</li>
  * </ul>
  *
  * @author Ulises Bocchio

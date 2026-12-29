@@ -30,6 +30,7 @@ public final class Saml2UserDetails implements UserDetails, AuthenticatedPrincip
     private static final long serialVersionUID = 1L;
 
     private final String username;
+    private final String nameId;
     private final String registrationId;
     private final Map<String, List<Object>> attributes;
     private final List<String> sessionIndexes;
@@ -45,7 +46,7 @@ public final class Saml2UserDetails implements UserDetails, AuthenticatedPrincip
             Map<String, List<Object>> attributes,
             List<String> sessionIndexes,
             Collection<? extends GrantedAuthority> authorities) {
-        this(username, registrationId, attributes, sessionIndexes, authorities, true, true, true, true);
+        this(username, username, registrationId, attributes, sessionIndexes, authorities, true, true, true, true);
     }
 
     public Saml2UserDetails(
@@ -58,7 +59,23 @@ public final class Saml2UserDetails implements UserDetails, AuthenticatedPrincip
             boolean accountNonLocked,
             boolean credentialsNonExpired,
             boolean enabled) {
+        this(username, username, registrationId, attributes, sessionIndexes, authorities,
+                accountNonExpired, accountNonLocked, credentialsNonExpired, enabled);
+    }
+
+    public Saml2UserDetails(
+            String username,
+            String nameId,
+            String registrationId,
+            Map<String, List<Object>> attributes,
+            List<String> sessionIndexes,
+            Collection<? extends GrantedAuthority> authorities,
+            boolean accountNonExpired,
+            boolean accountNonLocked,
+            boolean credentialsNonExpired,
+            boolean enabled) {
         this.username = Objects.requireNonNull(username, "username must not be null");
+        this.nameId = nameId != null ? nameId : username;
         this.registrationId = registrationId;
         this.attributes = deepCopyAttributes(attributes);
         this.sessionIndexes = sessionIndexes == null ? List.of() : List.copyOf(sessionIndexes);
@@ -90,6 +107,15 @@ public final class Saml2UserDetails implements UserDetails, AuthenticatedPrincip
     @Override
     public String getUsername() {
         return username;
+    }
+
+    /**
+     * Return the raw SAML 2.0 assertion {@code NameID} (preserved separately from {@link #getUsername()}
+     * when {@code saml.sso.user.username-attribute} overrides the application username, ensuring
+     * SAML 2.0 Single Logout uses the assertion's original {@code NameID}).
+     */
+    public String getNameId() {
+        return nameId;
     }
 
     @Override
@@ -165,21 +191,15 @@ public final class Saml2UserDetails implements UserDetails, AuthenticatedPrincip
         if (!(o instanceof Saml2UserDetails that)) {
             return false;
         }
-        return accountNonExpired == that.accountNonExpired
-                && accountNonLocked == that.accountNonLocked
-                && credentialsNonExpired == that.credentialsNonExpired
-                && enabled == that.enabled
-                && Objects.equals(username, that.username)
-                && Objects.equals(registrationId, that.registrationId)
-                && Objects.equals(attributes, that.attributes)
-                && Objects.equals(sessionIndexes, that.sessionIndexes)
-                && Objects.equals(authorities, that.authorities);
+        // Stable identity fields only so Spring Security's SessionRegistryImpl links concurrent
+        // sessions for the same user across logins with different assertion sessionIndexes.
+        return Objects.equals(username, that.username)
+                && Objects.equals(registrationId, that.registrationId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(username, registrationId, attributes, sessionIndexes, authorities,
-                accountNonExpired, accountNonLocked, credentialsNonExpired, enabled);
+        return Objects.hash(username, registrationId);
     }
 
     @Override

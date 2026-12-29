@@ -39,7 +39,7 @@ Add the Shibboleth releases repository (for OpenSAML 5), `spring-boot-security-s
 
     <dependency>
         <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-test</artifactId>
+        <artifactId>spring-boot-starter-webmvc-test</artifactId>
         <scope>test</scope>
     </dependency>
     <dependency>

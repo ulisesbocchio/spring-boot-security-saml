@@ -33,6 +33,9 @@ class KeyResourceLocationsTest {
             "ftp://example.com/sp.key",
             "jar:file:/tmp/evil.jar!/sp.key",
             "file://attacker.example/share/sp.key",
+            "file:////attacker.example/share/sp.key",
+            "file:///%5c%5cattacker.example/share/sp.key",
+            "file:/%5C%5Cattacker.example/share/sp.key",
             "ldap://evil.example/key",
             "mailto:ops@example.com"
     })

@@ -26,11 +26,13 @@ class RefreshingRelyingPartyRegistrationRepositoryTest {
     @Test
     void cachesWithinTtlRefreshesAfterExpiryAndServesStaleOnTransientError() {
         MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        AtomicInteger attempts = new AtomicInteger();
         AtomicInteger loads = new AtomicInteger();
         AtomicBoolean fail = new AtomicBoolean(false);
 
         RefreshingRelyingPartyRegistrationRepository repo = new RefreshingRelyingPartyRegistrationRepository(
                 () -> {
+                    attempts.incrementAndGet();
                     if (fail.get()) {
                         throw new IllegalStateException("IdP 503");
                     }
@@ -65,10 +67,19 @@ class RefreshingRelyingPartyRegistrationRepositoryTest {
         clock.advance(Duration.ofMinutes(11));
         assertThat(repo.findByRegistrationId("demo").getAssertingPartyMetadata().getEntityId())
                 .isEqualTo("https://idp.example.org/v2");
+        int attemptsAfterFailure = attempts.get();
 
-        // Recovery after retry backoff
+        // Reads within the 1-minute backoff window must not invoke the loader again
+        clock.advance(Duration.ofSeconds(30));
+        assertThat(repo.findByRegistrationId("demo").getAssertingPartyMetadata().getEntityId())
+                .isEqualTo("https://idp.example.org/v2");
+        assertThat(repo.findByRegistrationId("demo").getAssertingPartyMetadata().getEntityId())
+                .isEqualTo("https://idp.example.org/v2");
+        assertThat(attempts.get()).isEqualTo(attemptsAfterFailure);
+
+        // Recovery after retry backoff expires
         fail.set(false);
-        clock.advance(Duration.ofMinutes(2));
+        clock.advance(Duration.ofMinutes(1));
         assertThat(repo.findByRegistrationId("demo").getAssertingPartyMetadata().getEntityId())
                 .isEqualTo("https://idp.example.org/v3");
         assertThat(loads.get()).isEqualTo(3);
@@ -76,20 +87,59 @@ class RefreshingRelyingPartyRegistrationRepositoryTest {
         // Manual refreshNow forces immediate reload
         repo.refreshNow();
         assertThat(loads.get()).isEqualTo(4);
+
+        // Failed manual refreshNow after TTL expiry throws to its caller, while regular reads keep serving stale snapshot during backoff
+        clock.advance(Duration.ofMinutes(11));
+        fail.set(true);
+        assertThatThrownBy(repo::refreshNow)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("IdP 503");
+        int attemptsAfterManualFail = attempts.get();
+        assertThat(repo.findByRegistrationId("demo").getAssertingPartyMetadata().getEntityId())
+                .isEqualTo("https://idp.example.org/v4");
+        assertThat(attempts.get()).isEqualTo(attemptsAfterManualFail);
     }
 
     @Test
-    void propagatesInitialLoadFailureWhenNoSnapshotExists() {
+    void appliesBackoffOnInitialLoadFailureAndLetsRefreshNowBypass() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        AtomicInteger attempts = new AtomicInteger();
+        AtomicBoolean fail = new AtomicBoolean(true);
+
         RefreshingRelyingPartyRegistrationRepository repo = new RefreshingRelyingPartyRegistrationRepository(
                 () -> {
-                    throw new IllegalStateException("unreachable");
+                    attempts.incrementAndGet();
+                    // Simulate slow timeout (2 minutes) — backoff must start AFTER failure completes
+                    clock.advance(Duration.ofMinutes(2));
+                    if (fail.get()) {
+                        throw new IllegalStateException("unreachable");
+                    }
+                    return List.of(registration("demo", "https://idp.example.org/recovered"));
                 },
-                Duration.ofMinutes(5)
+                Duration.ofMinutes(5),
+                Duration.ofMinutes(1),
+                false,
+                clock
         );
 
         assertThatThrownBy(() -> repo.findByRegistrationId("demo"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("unreachable");
+        assertThat(attempts.get()).isEqualTo(1);
+
+        // Within 1m backoff AFTER the 2m timeout, subsequent reads fail fast without calling loader
+        clock.advance(Duration.ofSeconds(30));
+        assertThatThrownBy(() -> repo.findByRegistrationId("demo"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("unreachable");
+        assertThat(attempts.get()).isEqualTo(1);
+
+        // refreshNow bypasses active backoff
+        fail.set(false);
+        repo.refreshNow();
+        assertThat(attempts.get()).isEqualTo(2);
+        assertThat(repo.findByRegistrationId("demo").getAssertingPartyMetadata().getEntityId())
+                .isEqualTo("https://idp.example.org/recovered");
     }
 
     @Test

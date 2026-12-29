@@ -28,6 +28,7 @@ class MetadataUriValidatorTest {
             "https://0xa9fea9fe/latest/meta-data/",
             "https://0251.0376.0251.0376/latest/meta-data/",
             "https://[::ffff:169.254.169.254]/latest/meta-data/",
+            "https://[fd00:ec2::254]/latest/meta-data/",
             "https://metadata.google.internal/computeMetadata/v1/",
             "https://metadata.google.internal./computeMetadata/v1/",
             "https://user:pass@idp.example.com/metadata",

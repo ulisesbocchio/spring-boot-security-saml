@@ -28,6 +28,7 @@ public class DefaultSaml2AuthoritiesExtractor implements Saml2AuthoritiesExtract
     private final boolean uppercaseAuthorities;
     private final List<String> defaultAuthorities;
     private final boolean includeDefaultAuthorities;
+    private final boolean allowlistConfigured;
     private final Set<String> allowedAuthorities;
 
     public DefaultSaml2AuthoritiesExtractor(SamlSsoProperties.UserProperties properties) {
@@ -41,9 +42,11 @@ public class DefaultSaml2AuthoritiesExtractor implements Saml2AuthoritiesExtract
                 ? List.of()
                 : List.copyOf(properties.getDefaultAuthorities());
         this.includeDefaultAuthorities = properties.isIncludeDefaultAuthorities();
-        this.allowedAuthorities = properties.getAllowedAuthorities() == null
+        List<String> rawAllowed = properties.getAllowedAuthorities();
+        this.allowlistConfigured = rawAllowed != null && !rawAllowed.isEmpty();
+        this.allowedAuthorities = rawAllowed == null
                 ? Set.of()
-                : properties.getAllowedAuthorities().stream()
+                : rawAllowed.stream()
                 .filter(StringUtils::hasText)
                 .map(this::normalizeAuthority)
                 .collect(Collectors.toUnmodifiableSet());
@@ -74,7 +77,7 @@ public class DefaultSaml2AuthoritiesExtractor implements Saml2AuthoritiesExtract
                         continue;
                     }
                     String normalized = normalizeAuthority(text);
-                    if (allowedAuthorities.isEmpty() || allowedAuthorities.contains(normalized)) {
+                    if (!allowlistConfigured || allowedAuthorities.contains(normalized)) {
                         granted.add(new SimpleGrantedAuthority(normalized));
                     }
                 }
