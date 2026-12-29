@@ -1,6 +1,8 @@
 package com.github.ulisesbocchio.spring.boot.security.saml.starter;
 
+import com.github.ulisesbocchio.spring.boot.security.saml.annotation.SAMLUser;
 import com.github.ulisesbocchio.spring.boot.security.saml.configuration.SamlServiceProviderAutoConfiguration;
+import com.github.ulisesbocchio.spring.boot.security.saml.user.Saml2UserDetails;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
@@ -9,6 +11,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
+import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertion;
 import org.springframework.security.saml2.provider.service.registration.InMemoryRelyingPartyRegistrationRepository;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistration;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
@@ -16,8 +21,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -57,6 +66,17 @@ class SamlStarterAutoConfigurationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("EntityDescriptor")))
                 .andExpect(content().string(containsString("AssertionConsumerService")));
+
+        Saml2ResponseAssertion assertion = Saml2ResponseAssertion.withResponseValue("<saml2p:Response/>")
+                .nameId("alice@example.org")
+                .attributes(Map.of("team", List.of("platform")))
+                .build();
+        Saml2AssertionAuthentication auth = new Saml2AssertionAuthentication(
+                "alice@example.org", assertion, List.of(new SimpleGrantedAuthority("ROLE_USER")), "demo");
+
+        mockMvc.perform(get("/me").with(authentication(auth)))
+                .andExpect(status().isOk())
+                .andExpect(content().string("alice@example.org/platform"));
     }
 
     @SpringBootConfiguration
@@ -87,6 +107,11 @@ class SamlStarterAutoConfigurationTest {
             @GetMapping("/home")
             String home() {
                 return "secured";
+            }
+
+            @GetMapping("/me")
+            String me(@SAMLUser Saml2UserDetails user) {
+                return user.getUsername() + "/" + user.getFirstAttributeAsString("team").orElse("");
             }
         }
     }

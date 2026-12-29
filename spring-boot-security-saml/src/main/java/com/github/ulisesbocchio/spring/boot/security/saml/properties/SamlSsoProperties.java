@@ -76,6 +76,13 @@ public class SamlSsoProperties {
     @NestedConfigurationProperty
     private CredentialsProperties credentials = new CredentialsProperties();
 
+    /**
+     * SAML 2.0 user principal, attribute-to-authority mapping, and {@code UserDetailsService}
+     * integration settings.
+     */
+    @NestedConfigurationProperty
+    private UserProperties user = new UserProperties();
+
     @Data
     public static class CredentialsProperties {
 
@@ -93,5 +100,64 @@ public class SamlSsoProperties {
          * Whether to verify that a loaded private key matches the public key in the leaf X.509 certificate.
          */
         private boolean verifyKeyPairMatch = true;
+    }
+
+    @Data
+    public static class UserProperties {
+
+        /**
+         * Whether to wire the library's {@code Saml2ResponseAuthenticationConverter} into
+         * {@code OpenSaml5AuthenticationProvider} so SAML logins produce {@code Saml2UserDetails}
+         * with mapped authorities.
+         */
+        private boolean mapResponseAuthentication = true;
+
+        /**
+         * Optional SAML assertion attribute name to use as the principal's username instead of the
+         * assertion's {@code NameID}. Falls back to {@code NameID} when blank or absent.
+         */
+        private String usernameAttribute;
+
+        /**
+         * SAML assertion attribute names whose values are mapped to Spring Security
+         * {@code GrantedAuthority} entries (for example {@code groups} or {@code roles}).
+         */
+        private List<String> authorityAttributes = new ArrayList<>();
+
+        /**
+         * Prefix prepended to extracted authority values when not already present.
+         */
+        private String authorityPrefix = "ROLE_";
+
+        /**
+         * Whether extracted authority values are converted to uppercase using {@code Locale.ROOT}.
+         */
+        private boolean uppercaseAuthorities = true;
+
+        /**
+         * Default authorities granted to authenticated SAML users (applied always when
+         * {@link #includeDefaultAuthorities} is {@code true}, or as fallback when no mapped
+         * authorities are extracted).
+         */
+        private List<String> defaultAuthorities = new ArrayList<>(List.of("ROLE_USER"));
+
+        /**
+         * Whether {@link #defaultAuthorities} are always included alongside mapped assertion
+         * authorities. When {@code false}, default authorities are used only if no authorities
+         * were extracted from assertion attributes.
+         */
+        private boolean includeDefaultAuthorities = true;
+
+        /**
+         * Optional allowlist of normalized authority names (after prefix and casing normalization).
+         * When non-empty, only extracted assertion authorities present in this list are granted.
+         */
+        private List<String> allowedAuthorities = new ArrayList<>();
+
+        /**
+         * Whether to bridge to an application-provided Spring Security {@code UserDetailsService}
+         * bean (when present) to merge local authorities and enforce local account status checks.
+         */
+        private boolean useUserDetailsService = false;
     }
 }
