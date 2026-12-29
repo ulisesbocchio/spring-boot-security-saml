@@ -26,7 +26,7 @@ This repository provides Spring Boot 4 / Spring Security 7 SAML 2.0 Service Prov
 ## Coupled repositories and CI
 Both repositories are integral to library validation. Library unit tests alone are not sufficient evidence that application integrations work.
 
-- Library CI (`.github/workflows/maven.yml`) checks out the same-named samples branch when it exists, otherwise samples `master`. It runs library `verify`, runs `python3 scripts/verify-docs.py`, installs with `-DskipTests`, then runs the samples reactor against that exact build (`-Dspring.boot.security.saml.version=<version>`).
+- Library CI (`.github/workflows/maven.yml`) checks out the same-named samples branch when it exists, otherwise samples `master`. It runs library `verify`, runs `python3 scripts/verify-docs.py`, installs with `-DskipTests`, then runs the samples reactor against that exact build (`-Dspring.boot.security.saml.version=<version>`). A dedicated `Browser E2E (Chromium / Java 21)` job also runs `spring-boot-security-saml-demo-browser-e2e` (`-Pbrowser-e2e`) in headless Chromium against the built library, and `release-ready` requires both `build` and `browser-e2e` to pass.
 - Samples CI (`../spring-boot-security-saml-samples/.github/workflows/test.yml`) builds library `master` for samples `master`. Other branches build a matching library branch if present, otherwise use the release pinned in the parent POM. Selected library commits and versions are logged.
 - Both workflows use Java 17, 21, and 25 on Zulu and Temurin, with actions pinned to immutable commit SHAs and `persist-credentials: false`.
 - For changes affecting application behavior, validate the locally built library against the samples and extend the relevant integration test.
@@ -58,7 +58,7 @@ LIBRARY_VERSION=$(mvn -q -DforceStdout help:evaluate -Dexpression=project.versio
 mvn -B -ntp -f ../spring-boot-security-saml-samples/pom.xml test "-Dspring.boot.security.saml.version=$LIBRARY_VERSION"
 ```
 
-When changing redirect, cookie, metadata, AuthnRequest, or SLO behavior, also run the real-Chromium Playwright E2E test in the paired samples checkout (one-time Chromium install: `mvn -B -ntp -f ../spring-boot-security-saml-samples/pom.xml -pl spring-boot-security-saml-demo-browser-e2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`):
+When changing redirect, cookie, metadata, AuthnRequest, or SLO behavior, also run the real-Chromium Playwright E2E test in the paired samples checkout (one-time Chromium install: `mvn -B -ntp -f ../spring-boot-security-saml-samples/pom.xml -pl spring-boot-security-saml-demo-browser-e2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"` — use `"install --with-deps chromium"` on Linux with root/`sudo`, or provision Chromium's OS shared libraries separately):
 
 ```sh
 mvn -B -ntp -f ../spring-boot-security-saml-samples/pom.xml -pl spring-boot-security-saml-demo-browser-e2e -Pbrowser-e2e test "-Dspring.boot.security.saml.version=$LIBRARY_VERSION"
