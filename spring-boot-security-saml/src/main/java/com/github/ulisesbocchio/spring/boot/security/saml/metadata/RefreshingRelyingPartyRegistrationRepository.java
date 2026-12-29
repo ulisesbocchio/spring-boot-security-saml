@@ -172,7 +172,13 @@ public class RefreshingRelyingPartyRegistrationRepository implements IterableRel
                 this.lastFailure = null;
                 return extended;
             }
-            if (!retryBackoff.isZero()) {
+            if (serveStaleOnError && this.snapshot != null) {
+                // Manual refreshNow() failed while stale fallback is enabled: keep serving the last
+                // known-good snapshot to regular readers during backoff while rethrowing to caller.
+                Snapshot stale = this.snapshot;
+                this.snapshot = new Snapshot(stale.byId, stale.loadedAt, failedAt.plus(retryBackoff));
+                this.lastFailure = null;
+            } else if (!retryBackoff.isZero()) {
                 this.lastFailure = new FailureState(ex, failedAt.plus(retryBackoff));
             }
             throw ex;

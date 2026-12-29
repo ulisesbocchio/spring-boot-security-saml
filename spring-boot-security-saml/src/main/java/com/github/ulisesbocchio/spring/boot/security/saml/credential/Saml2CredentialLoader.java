@@ -170,9 +170,7 @@ public class Saml2CredentialLoader {
         byte[] rawBytes = readResourceBytes(safeLocation, "private key");
         char[] passCopy = passphrase != null ? passphrase.clone() : null;
         try {
-            PrivateKey key = isPemContent(rawBytes)
-                    ? parsePemPrivateKey(rawBytes, passCopy)
-                    : parseDerPrivateKey(rawBytes);
+            PrivateKey key = parsePrivateKeyBytes(rawBytes, passCopy);
             validateKeyStrength(key);
             return key;
         } finally {
@@ -326,7 +324,33 @@ public class Saml2CredentialLoader {
         }
     }
 
-    private boolean isPemContent(byte[] bytes) {
+    private PrivateKey parsePrivateKeyBytes(byte[] rawBytes, char[] passphrase) {
+        // DER PKCS#8 keys always begin with ASN.1 SEQUENCE tag 0x30. Try DER first for binary
+        // 0x30 inputs so an optional UTF8 attribute containing "-----BEGIN " never prevents DER decoding.
+        if (rawBytes.length > 0 && rawBytes[0] == 0x30) {
+            try {
+                return parseDerPrivateKey(rawBytes);
+            } catch (Saml2CredentialException derEx) {
+                if (isTextualPemContent(rawBytes)) {
+                    return parsePemPrivateKey(rawBytes, passphrase);
+                }
+                throw derEx;
+            }
+        }
+        if (isTextualPemContent(rawBytes)) {
+            return parsePemPrivateKey(rawBytes, passphrase);
+        }
+        return parseDerPrivateKey(rawBytes);
+    }
+
+    private boolean isTextualPemContent(byte[] bytes) {
+        // Reject binary inputs containing NUL or non-whitespace control bytes before checking for PEM headers.
+        for (byte b : bytes) {
+            int unsigned = b & 0xFF;
+            if (unsigned == 0 || (unsigned < 0x20 && unsigned != '\r' && unsigned != '\n' && unsigned != '\t')) {
+                return false;
+            }
+        }
         // bytes is already bounded by MAX_PRIVATE_KEY_BYTES (1 MiB); scan full content so
         // openssl pkcs12 Bag Attributes preceding the PEM header are detected cleanly.
         return new String(bytes, StandardCharsets.US_ASCII).contains("-----BEGIN ");

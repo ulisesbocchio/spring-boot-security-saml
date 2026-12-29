@@ -41,6 +41,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.saml2.Saml2LogoutConfigurer;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
@@ -54,10 +55,12 @@ import org.springframework.security.saml2.provider.service.registration.RelyingP
 import org.springframework.security.saml2.provider.service.web.authentication.logout.OpenSaml5LogoutRequestResolver;
 import org.springframework.security.saml2.provider.service.web.metadata.RequestMatcherMetadataResponseResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.util.ReflectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -202,16 +205,11 @@ public class SamlServiceProviderAutoConfiguration {
         }
 
         if (properties.isSingleLogoutEnabled()) {
-            OpenSaml5LogoutRequestResolver logoutRequestResolver =
-                    createNameIdPreservingLogoutRequestResolver(effectiveRepository);
             Saml2LogoutRequestValidator logoutRequestValidator =
                     createNameIdPreservingLogoutRequestValidator(new OpenSaml5LogoutRequestValidator());
             http.saml2Logout(slo -> slo
                     .relyingPartyRegistrationRepository(effectiveRepository)
-                    .logoutRequest(req -> req
-                            .logoutRequestResolver(logoutRequestResolver)
-                            .logoutRequestValidator(logoutRequestValidator)
-                    ));
+                    .logoutRequest(req -> req.logoutRequestValidator(logoutRequestValidator)));
         }
 
         if (StringUtils.hasText(properties.getLogoutSuccessUrl())) {
@@ -222,6 +220,10 @@ public class SamlServiceProviderAutoConfiguration {
 
         for (SamlServiceProviderCustomizer customizer : customizers.orderedStream().toList()) {
             customizer.customize(http);
+        }
+
+        if (properties.isSingleLogoutEnabled()) {
+            wireNameIdPreservingLogoutRequestResolverIfUnset(http, effectiveRepository);
         }
 
         List<String> permitAll = new ArrayList<>();
@@ -241,6 +243,41 @@ public class SamlServiceProviderAutoConfiguration {
         });
 
         return http.build();
+    }
+
+    /**
+     * Wire the NameID-preserving outbound {@link OpenSaml5LogoutRequestResolver} AFTER customizers
+     * have executed, so any {@code relyingPartyRegistrationRepository} override set by a
+     * {@link SamlServiceProviderCustomizer} is honored and any explicit custom
+     * {@code logoutRequestResolver} is preserved untouched.
+     */
+    @SuppressWarnings("unchecked")
+    private static void wireNameIdPreservingLogoutRequestResolverIfUnset(
+            HttpSecurity http,
+            RelyingPartyRegistrationRepository fallbackRepository) throws Exception {
+        Saml2LogoutConfigurer<HttpSecurity> configurer = http.getConfigurer(Saml2LogoutConfigurer.class);
+        if (configurer == null) {
+            return;
+        }
+        Object logoutReqConfigurer = readField(configurer, "logoutRequestConfigurer");
+        if (logoutReqConfigurer != null && readField(logoutReqConfigurer, "logoutRequestResolver") != null) {
+            // Customizer explicitly supplied its own LogoutRequestResolver; do not overwrite it.
+            return;
+        }
+        Object configuredRepo = readField(configurer, "relyingPartyRegistrationRepository");
+        RelyingPartyRegistrationRepository sloRepository =
+                configuredRepo instanceof RelyingPartyRegistrationRepository repo ? repo : fallbackRepository;
+        http.saml2Logout(slo -> slo.logoutRequest(req -> req.logoutRequestResolver(
+                createNameIdPreservingLogoutRequestResolver(sloRepository))));
+    }
+
+    private static Object readField(Object target, String fieldName) {
+        Field field = ReflectionUtils.findField(target.getClass(), fieldName);
+        if (field == null) {
+            return null;
+        }
+        ReflectionUtils.makeAccessible(field);
+        return ReflectionUtils.getField(field, target);
     }
 
     static OpenSaml5LogoutRequestResolver createNameIdPreservingLogoutRequestResolver(

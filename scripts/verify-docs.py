@@ -146,7 +146,7 @@ def check_markdown_links() -> list[str]:
                 destinations.append(extract_link_destination(ref_match.group(2)))
                 continue
             cleaned = strip_inline_code(line)
-            for m in re.finditer(r"(?<!!)\[[^\]]+\]\(([^)]+)\)", cleaned):
+            for m in re.finditer(r"(?<![!\\])\[[^\]]+\]\(([^)]+)\)", cleaned):
                 destinations.append(extract_link_destination(m.group(1)))
 
         for url in destinations:

@@ -87,6 +87,16 @@ class RefreshingRelyingPartyRegistrationRepositoryTest {
         // Manual refreshNow forces immediate reload
         repo.refreshNow();
         assertThat(loads.get()).isEqualTo(4);
+
+        // Failed manual refreshNow throws to its caller, while regular reads keep serving stale snapshot during backoff
+        fail.set(true);
+        assertThatThrownBy(repo::refreshNow)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("IdP 503");
+        int attemptsAfterManualFail = attempts.get();
+        assertThat(repo.findByRegistrationId("demo").getAssertingPartyMetadata().getEntityId())
+                .isEqualTo("https://idp.example.org/v4");
+        assertThat(attempts.get()).isEqualTo(attemptsAfterManualFail);
     }
 
     @Test
