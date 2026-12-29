@@ -1,0 +1,116 @@
+name: Java CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A push to master gets a group of its own, so every merge commit keeps its result. Other runs share a group per
+  # pull request or per ref, where a newer run cancels the older one.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.ref == 'refs/heads/master' && github.run_id) || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [ '17', '21', '25' ]
+        distribution: [ 'zulu', 'temurin' ]
+    name: Java ${{ matrix.java }} ${{ matrix.distribution }} build
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+
+    - name: Set up Java ${{ matrix.java }} ${{ matrix.distribution }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      with:
+        distribution: ${{ matrix.distribution }}
+        java-version: ${{ matrix.java }}
+        show-download-progress: true
+
+    # Test against the samples branch with the same name as this one when it exists, otherwise against master.
+    # The samples repo is public, so neither the lookup nor the checkout needs a token and this also works
+    # for forks and Dependabot.
+    - name: Pick spring-boot-security-saml-samples branch
+      id: samples_ref
+      working-directory: ${{ runner.temp }}
+      env:
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+      run: |
+        if git ls-remote --exit-code --heads https://github.com/ulisesbocchio/spring-boot-security-saml-samples.git "refs/heads/$BRANCH" > /dev/null; then
+          echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+        else
+          echo "ref=master" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Checkout spring-boot-security-saml-samples on branch ${{ steps.samples_ref.outputs.ref }}
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        repository: ulisesbocchio/spring-boot-security-saml-samples
+        path: spring-boot-security-saml-samples
+        ref: ${{ steps.samples_ref.outputs.ref }}
+        persist-credentials: false
+
+    # Runs after both checkouts so the key covers the POMs of both repos.
+    - name: Cache Maven repository
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.m2/repository
+        key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+        restore-keys: maven-${{ runner.os }}-
+
+    - name: Verify library
+      run: mvn -B -ntp verify --file pom.xml
+
+    - name: Install artifact locally
+      run: mvn -B -ntp install -DskipTests --file pom.xml
+
+    - name: Test sample projects
+      run: |
+        version=$(mvn --file pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
+        printf 'Testing built library %s at %s\n' "$version" "$(git rev-parse HEAD)"
+        mvn -B -ntp test --file spring-boot-security-saml-samples/pom.xml "-Dspring.boot.security.saml.version=$version"
+
+    # Keeps this build's own artifacts out of the cache, so a later run can only get them by building them.
+    - name: Remove locally installed spring-boot-security-saml artifacts
+      if: always()
+      run: rm -rf ~/.m2/repository/com/github/ulisesbocchio/spring-boot-security-saml*
+
+  release-ready:
+    permissions:
+      contents: read
+      deployments: write
+    runs-on: ubuntu-latest
+    needs: [ build ]
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+    steps:
+      - name: Release is ready
+        run: |
+          echo "✅ CI passed on master!"
+          echo "🚀 Ready to release: https://github.com/${{ github.repository }}/actions/workflows/release.yml"
+          echo ""
+          echo "To trigger release, visit the link above and click 'Run workflow'"
+
+      - name: Create deployment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            await github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: context.sha,
+              environment: 'maven-central',
+              description: 'Ready to release to Maven Central',
+              auto_merge: false,
+              required_contexts: [],
+              task: 'release'
+            });
