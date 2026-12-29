@@ -88,12 +88,94 @@ jobs:
       if: always()
       run: rm -rf ~/.m2/repository/com/github/ulisesbocchio/spring-boot-security-saml*
 
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    name: Browser E2E (Chromium / Java 21)
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+
+    - name: Set up Java 21 temurin
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      with:
+        distribution: temurin
+        java-version: '21'
+        show-download-progress: true
+
+    - name: Pick spring-boot-security-saml-samples branch
+      id: samples_ref
+      working-directory: ${{ runner.temp }}
+      env:
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+      run: |
+        status=0
+        git ls-remote --exit-code --heads https://github.com/ulisesbocchio/spring-boot-security-saml-samples.git "refs/heads/$BRANCH" > /dev/null || status=$?
+        case "$status" in
+          0) echo "ref=$BRANCH" >> "$GITHUB_OUTPUT" ;;
+          2) echo "ref=master" >> "$GITHUB_OUTPUT" ;;
+          *)
+            echo "::error::Samples branch lookup failed (exit $status); refusing a silent fallback."
+            exit "$status"
+            ;;
+        esac
+
+    - name: Checkout spring-boot-security-saml-samples on branch ${{ steps.samples_ref.outputs.ref }}
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        repository: ulisesbocchio/spring-boot-security-saml-samples
+        path: spring-boot-security-saml-samples
+        ref: ${{ steps.samples_ref.outputs.ref }}
+        persist-credentials: false
+
+    - name: Cache Maven repository
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.m2/repository
+        key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+        restore-keys: maven-${{ runner.os }}-
+
+    - name: Cache Playwright browsers
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('spring-boot-security-saml-samples/pom.xml', 'spring-boot-security-saml-samples/spring-boot-security-saml-demo-browser-e2e/pom.xml') }}
+        restore-keys: playwright-${{ runner.os }}-
+
+    - name: Install artifact locally
+      run: mvn -B -ntp install -DskipTests --file pom.xml
+
+    - name: Install Playwright Chromium and system dependencies
+      run: |
+        version=$(mvn --file pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
+        mvn -B -ntp --file spring-boot-security-saml-samples/pom.xml \
+          -pl spring-boot-security-saml-demo-browser-e2e \
+          test-compile exec:java \
+          "-Dspring.boot.security.saml.version=$version" \
+          -Dexec.classpathScope=test \
+          -Dexec.mainClass=com.microsoft.playwright.CLI \
+          -Dexec.args="install --with-deps chromium"
+
+    - name: Run real-browser Playwright E2E tests
+      run: |
+        version=$(mvn --file pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
+        printf 'Running browser E2E against built library %s at %s\n' "$version" "$(git rev-parse HEAD)"
+        mvn -B -ntp --file spring-boot-security-saml-samples/pom.xml \
+          -pl spring-boot-security-saml-demo-browser-e2e \
+          -Pbrowser-e2e test \
+          "-Dspring.boot.security.saml.version=$version"
+
+    - name: Remove locally installed spring-boot-security-saml artifacts
+      if: always()
+      run: rm -rf ~/.m2/repository/com/github/ulisesbocchio/spring-boot-security-saml*
+
   release-ready:
     permissions:
       contents: read
       deployments: write
     runs-on: ubuntu-latest
-    needs: [ build ]
+    needs: [ build, browser-e2e ]
     if: github.ref == 'refs/heads/master' && github.event_name == 'push'
     steps:
       - name: Release is ready

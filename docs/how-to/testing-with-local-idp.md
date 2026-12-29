@@ -95,5 +95,5 @@ You can also test negative security cases directly:
 
 ## Related
 
-- All 6 modules in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples) use `InMemorySamlTestIdp` and `Saml2MockMvcHelper`.
+- All 7 modules in [`spring-boot-security-saml-samples`](https://github.com/ulisesbocchio/spring-boot-security-saml-samples) use `InMemorySamlTestIdp` — including `spring-boot-security-saml-demo-browser-e2e`, a runnable SP + embedded loopback HTTP IdP demo with real-Chromium Playwright E2E tests (`mvn -pl spring-boot-security-saml-demo-browser-e2e -Pbrowser-e2e test` or interactive `mvn -pl spring-boot-security-saml-demo-browser-e2e spring-boot:run`).
 - [Your First SAML 2.0 Spring Boot App](../tutorials/first-saml2-app.md)
