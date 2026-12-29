@@ -71,6 +71,9 @@ jobs:
     - name: Verify library
       run: mvn -B -ntp verify --file pom.xml
 
+    - name: Verify documentation
+      run: python3 scripts/verify-docs.py
+
     - name: Install artifact locally
       run: mvn -B -ntp install -DskipTests --file pom.xml
 
