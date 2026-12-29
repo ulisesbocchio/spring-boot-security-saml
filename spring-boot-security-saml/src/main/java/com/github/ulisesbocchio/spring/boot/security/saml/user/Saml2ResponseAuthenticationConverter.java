@@ -17,13 +17,17 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsChecker;
+import org.springframework.security.saml2.core.Saml2Error;
+import org.springframework.security.saml2.core.Saml2ErrorCodes;
 import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
 import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
 import org.springframework.security.saml2.provider.service.authentication.Saml2Authentication;
+import org.springframework.security.saml2.provider.service.authentication.Saml2AuthenticationException;
 import org.springframework.security.saml2.provider.service.authentication.Saml2AuthenticationToken;
 import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertion;
 import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertionAccessor;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -66,15 +70,26 @@ public class Saml2ResponseAuthenticationConverter
 
     @Override
     public AbstractAuthenticationToken convert(OpenSaml5AuthenticationProvider.ResponseToken responseToken) {
-        Response response = responseToken.getResponse();
-        Saml2AuthenticationToken token = responseToken.getToken();
+        return convertResponse(responseToken.getResponse(), responseToken.getToken());
+    }
+
+    AbstractAuthenticationToken convertResponse(Response response, Saml2AuthenticationToken token) {
         if (response == null || CollectionUtils.isEmpty(response.getAssertions())) {
             return null;
         }
-        Assertion assertion = response.getAssertions().get(0);
+        Assertion assertion = response.getAssertions().stream()
+                .filter(a -> a.getSubject() != null
+                        && a.getSubject().getNameID() != null
+                        && StringUtils.hasText(a.getSubject().getNameID().getValue()))
+                .findFirst()
+                .orElse(response.getAssertions().get(0));
         String nameId = assertion.getSubject() != null && assertion.getSubject().getNameID() != null
                 ? assertion.getSubject().getNameID().getValue()
                 : null;
+        if (!StringUtils.hasText(nameId)) {
+            throw new Saml2AuthenticationException(
+                    new Saml2Error(Saml2ErrorCodes.USERNAME_NOT_FOUND, "SAML 2.0 assertion does not contain a NameID"));
+        }
         Map<String, List<Object>> attributes = extractAttributes(assertion);
         List<String> sessionIndexes = extractSessionIndexes(assertion);
         String registrationId = token.getRelyingPartyRegistration().getRegistrationId();
@@ -112,6 +127,10 @@ public class Saml2ResponseAuthenticationConverter
         }
 
         String nameId = assertionAccessor.getNameId() != null ? assertionAccessor.getNameId() : base.getName();
+        if (!StringUtils.hasText(nameId)) {
+            throw new Saml2AuthenticationException(
+                    new Saml2Error(Saml2ErrorCodes.USERNAME_NOT_FOUND, "SAML 2.0 authentication does not contain a NameID"));
+        }
         return buildAuthentication(registrationId, nameId, assertionAccessor);
     }
 

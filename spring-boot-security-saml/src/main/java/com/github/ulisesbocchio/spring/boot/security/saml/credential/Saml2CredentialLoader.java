@@ -14,10 +14,10 @@ import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.security.saml2.core.Saml2X509Credential;
-import org.springframework.util.StreamUtils;
 import org.springframework.util.StringUtils;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -34,7 +34,9 @@ import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPrivateKey;
+import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -62,6 +64,7 @@ public class Saml2CredentialLoader {
     public static final int DEFAULT_MIN_RSA_KEY_BITS = 2048;
     public static final int DEFAULT_MIN_EC_KEY_BITS = 256;
     public static final String DEFAULT_KEYSTORE_TYPE = "PKCS12";
+    static final int MAX_PRIVATE_KEY_BYTES = 1024 * 1024; // 1 MiB safety ceiling
 
     private static final Provider BC_PROVIDER = resolveBouncyCastleProvider();
 
@@ -295,11 +298,29 @@ public class Saml2CredentialLoader {
     private byte[] readResourceBytes(String safeLocation, String label) {
         Resource resource = resourceLoader.getResource(safeLocation);
         try (InputStream in = resource.getInputStream()) {
-            byte[] bytes = StreamUtils.copyToByteArray(in);
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] chunk = new byte[4096];
+            int total = 0;
+            int read;
+            try {
+                while ((read = in.read(chunk)) != -1) {
+                    total += read;
+                    if (total > MAX_PRIVATE_KEY_BYTES) {
+                        throw new Saml2CredentialException(
+                                "Credential " + label + " resource exceeds maximum allowed size (" + MAX_PRIVATE_KEY_BYTES + " bytes): " + safeLocation);
+                    }
+                    buffer.write(chunk, 0, read);
+                }
+            } finally {
+                Arrays.fill(chunk, (byte) 0);
+            }
+            byte[] bytes = buffer.toByteArray();
             if (bytes.length == 0) {
                 throw new Saml2CredentialException("Empty " + label + " resource at location: " + safeLocation);
             }
             return bytes;
+        } catch (Saml2CredentialException ex) {
+            throw ex;
         } catch (IOException ex) {
             throw new Saml2CredentialException("Failed to read " + label + " resource from location: " + safeLocation, ex);
         }
@@ -383,6 +404,14 @@ public class Saml2CredentialLoader {
 
     private void verifyKeyMatchesCertificate(PrivateKey privateKey, X509Certificate certificate) {
         PublicKey publicKey = certificate.getPublicKey();
+        if (privateKey instanceof RSAPrivateCrtKey rsaPriv && publicKey instanceof RSAPublicKey rsaPub) {
+            if (!rsaPriv.getModulus().equals(rsaPub.getModulus())
+                    || !rsaPriv.getPublicExponent().equals(rsaPub.getPublicExponent())) {
+                throw new Saml2CredentialException(
+                        "Private key does not match the public key in certificate '" + certificate.getSubjectX500Principal().getName() + "'");
+            }
+            return;
+        }
         String sigAlg;
         if (privateKey instanceof RSAPrivateKey) {
             sigAlg = "SHA256withRSA";

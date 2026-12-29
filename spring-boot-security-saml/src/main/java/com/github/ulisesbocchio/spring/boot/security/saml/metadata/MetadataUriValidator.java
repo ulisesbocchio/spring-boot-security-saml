@@ -59,6 +59,9 @@ public final class MetadataUriValidator {
             } catch (IllegalArgumentException ex) {
                 throw new IllegalArgumentException("Malformed metadata URI", ex);
             }
+            if (uri.getRawUserInfo() != null) {
+                throw new IllegalArgumentException("Metadata HTTP(S) URI must not contain userinfo credentials");
+            }
             String host = uri.getHost();
             if (!StringUtils.hasText(host)) {
                 throw new IllegalArgumentException("Metadata HTTP(S) URI must specify a valid host");
@@ -81,7 +84,14 @@ public final class MetadataUriValidator {
         if (normalized.startsWith("[") && normalized.endsWith("]")) {
             normalized = normalized.substring(1, normalized.length() - 1);
         }
+        while (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
         if ("metadata.google.internal".equals(normalized) || "metadata".equals(normalized)) {
+            return true;
+        }
+        // Reject hex/octal obfuscated numeric IP literals (e.g. 0xa9fea9fe, 0251.0376.0251.0376)
+        if (isObfuscatedNumericIp(normalized)) {
             return true;
         }
         // Only inspect numeric IP literals directly so validation never blocks on DNS lookups
@@ -92,6 +102,40 @@ public final class MetadataUriValidator {
             } catch (Exception ignored) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    private static boolean isObfuscatedNumericIp(String host) {
+        if (host.startsWith("0x")) {
+            return true;
+        }
+        if (host.indexOf('.') >= 0) {
+            String[] parts = host.split("\\.");
+            boolean allNumericLike = true;
+            boolean hasOctalOrHex = false;
+            for (String part : parts) {
+                if (part.isEmpty()) {
+                    return false;
+                }
+                if (part.startsWith("0x")) {
+                    hasOctalOrHex = true;
+                    continue;
+                }
+                for (int i = 0; i < part.length(); i++) {
+                    if (part.charAt(i) < '0' || part.charAt(i) > '9') {
+                        allNumericLike = false;
+                        break;
+                    }
+                }
+                if (!allNumericLike) {
+                    break;
+                }
+                if (part.length() > 1 && part.startsWith("0")) {
+                    hasOctalOrHex = true;
+                }
+            }
+            return allNumericLike && hasOctalOrHex;
         }
         return false;
     }
