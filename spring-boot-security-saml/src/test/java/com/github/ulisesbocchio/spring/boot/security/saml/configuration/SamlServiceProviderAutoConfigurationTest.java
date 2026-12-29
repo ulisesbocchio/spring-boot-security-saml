@@ -16,7 +16,9 @@ import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.saml2.core.Saml2X509Credential;
@@ -30,6 +32,9 @@ import org.springframework.security.saml2.provider.service.registration.InMemory
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistration;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
 import org.springframework.security.saml2.provider.service.registration.Saml2MessageBinding;
+import org.springframework.security.saml2.provider.service.web.Saml2MetadataFilter;
+import org.springframework.security.saml2.provider.service.web.Saml2WebSsoAuthenticationRequestFilter;
+import org.springframework.security.saml2.provider.service.web.authentication.Saml2AuthenticationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
 
 import org.bouncycastle.asn1.x500.X500Name;
@@ -50,6 +55,7 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -239,6 +245,113 @@ class SamlServiceProviderAutoConfigurationTest {
                 new Saml2LogoutRequestValidatorParameters(outbound, registration, auth));
         assertThat(result.hasErrors()).isFalse();
         assertThat(seenAuthName.get()).isEqualTo("opaque-idp-sub-99");
+    }
+
+    @Test
+    void supportsSelectiveRouteProtectionWhenAuthorizeAnyRequestAuthenticatedIsFalse() {
+        contextRunner
+                .withUserConfiguration(RelyingPartyConfig.class, SelectiveAuthorizationConfig.class)
+                .withPropertyValues(
+                        "saml.sso.authorize-any-request-authenticated=false",
+                        "saml.sso.authn-request.issuer=urn:custom:issuer",
+                        "saml.sso.metadata.attribute-consuming-service.service-name=Demo SP",
+                        "saml.sso.metadata.attribute-consuming-service.requested-attributes[0].name=email",
+                        "saml.sso.metadata.attribute-consuming-service.requested-attributes[0].required=true"
+                )
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(SecurityFilterChain.class);
+                });
+    }
+
+    @Test
+    void metadataResolverHonorsCustomizerOverriddenRepository() {
+        contextRunner
+                .withUserConfiguration(RelyingPartyConfig.class, OverridingRepositoryCustomizerConfig.class)
+                .withPropertyValues(
+                        "saml.sso.metadata.attribute-consuming-service.service-name=Overridden SP",
+                        "saml.sso.metadata.attribute-consuming-service.requested-attributes[0].name=email"
+                )
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    SecurityFilterChain chain = context.getBean(SecurityFilterChain.class);
+                    Saml2MetadataFilter metadataFilter = chain.getFilters().stream()
+                            .filter(Saml2MetadataFilter.class::isInstance)
+                            .map(Saml2MetadataFilter.class::cast)
+                            .findFirst()
+                            .orElseThrow();
+
+                    MockHttpServletRequest request = new MockHttpServletRequest(
+                            "GET", "/saml2/service-provider-metadata/overridden");
+                    request.setServletPath("/saml2/service-provider-metadata/overridden");
+                    MockHttpServletResponse response = new MockHttpServletResponse();
+                    metadataFilter.doFilter(request, response, new MockFilterChain());
+
+                    assertThat(response.getStatus()).isEqualTo(200);
+                    assertThat(response.getContentAsString())
+                            .contains("https://overridden.example.org/saml2/metadata")
+                            .contains("Overridden SP")
+                            .contains("email");
+                });
+    }
+
+    @Test
+    void preservesUserSaml2AuthenticationRequestResolverBeanWhenAuthnRequestPropertiesConfigured() {
+        AtomicBoolean invoked = new AtomicBoolean(false);
+        contextRunner
+                .withUserConfiguration(RelyingPartyConfig.class)
+                .withBean(Saml2AuthenticationRequestResolver.class, () -> new Saml2AuthenticationRequestResolver() {
+                    @Override
+                    public <T extends org.springframework.security.saml2.provider.service.authentication.AbstractSaml2AuthenticationRequest> T resolve(
+                            jakarta.servlet.http.HttpServletRequest request) {
+                        invoked.set(true);
+                        return null;
+                    }
+                })
+                .withPropertyValues("saml.sso.authn-request.issuer=urn:ignored:issuer")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    SecurityFilterChain chain = context.getBean(SecurityFilterChain.class);
+                    Saml2WebSsoAuthenticationRequestFilter authnFilter = chain.getFilters().stream()
+                            .filter(Saml2WebSsoAuthenticationRequestFilter.class::isInstance)
+                            .map(Saml2WebSsoAuthenticationRequestFilter.class::cast)
+                            .findFirst()
+                            .orElseThrow();
+
+                    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/saml2/authenticate/test");
+                    request.setServletPath("/saml2/authenticate/test");
+                    authnFilter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+                    assertThat(invoked.get()).isTrue();
+                });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class OverridingRepositoryCustomizerConfig {
+        @Bean
+        SamlServiceProviderCustomizer overridingRepositoryCustomizer() {
+            RelyingPartyRegistration overridden = RelyingPartyRegistration.withRegistrationId("overridden")
+                    .entityId("https://overridden.example.org/saml2/metadata")
+                    .assertionConsumerServiceLocation("https://overridden.example.org/login/saml2/sso/overridden")
+                    .assertingPartyMetadata(party -> party
+                            .entityId("https://idp.example.org/metadata")
+                            .singleSignOnServiceLocation("https://idp.example.org/sso")
+                            .wantAuthnRequestsSigned(false))
+                    .build();
+            RelyingPartyRegistrationRepository overriddenRepo =
+                    new InMemoryRelyingPartyRegistrationRepository(overridden);
+            return http -> http.saml2Login(saml2 -> saml2.relyingPartyRegistrationRepository(overriddenRepo));
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class SelectiveAuthorizationConfig {
+        @Bean
+        SamlServiceProviderCustomizer selectiveAuthCustomizer() {
+            return http -> http.authorizeHttpRequests(auth -> auth
+                    .requestMatchers("/api/secured/**").authenticated()
+                    .anyRequest().permitAll());
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

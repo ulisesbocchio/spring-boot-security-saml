@@ -19,6 +19,20 @@
 | `saml.sso.metadata-enabled` | `boolean` | `true` | Whether to expose Spring Security's SAML 2.0 Service Provider metadata endpoint (`/saml2/service-provider-metadata/{registrationId}`) via `http.saml2Metadata(...)`. |
 | `saml.sso.single-logout-enabled` | `boolean` | `true` | Whether to enable SAML 2.0 Single Logout via `http.saml2Logout(...)`. |
 | `saml.sso.permit-all-paths` | `List<String>` | `["/", "/error"]` | Request path patterns permitted without authentication on the default SAML 2.0 `SecurityFilterChain`. When discovery is enabled, `saml.sso.discovery.login-page` is automatically permitted as well. |
+| `saml.sso.authorize-any-request-authenticated` | `boolean` | `true` | Whether the default SAML 2.0 `SecurityFilterChain` appends `anyRequest().authenticated()` after `SamlServiceProviderCustomizer` beans run. Set to `false` when defining your own `anyRequest()` rule (such as selective `/api/secured/**` protection + `anyRequest().permitAll()`) inside a `SamlServiceProviderCustomizer`. |
+
+---
+
+## Outgoing `AuthnRequest` Customization (`saml.sso.authn-request.*`)
+
+Overrides applied to outgoing SAML 2.0 `AuthnRequest` messages via `PropertiesSaml2AuthnRequestCustomizer` (in addition to any custom `Saml2AuthnRequestCustomizer` beans).
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `saml.sso.authn-request.issuer` | `String` | `null` | Optional default `saml2:Issuer` value applied to outgoing `AuthnRequest` messages across all registrations (overriding the registration's SP entity ID). |
+| `saml.sso.authn-request.issuers` | `Map<String, String>` | `{}` | Optional per-registration map of `registrationId -> saml2:Issuer` values applied to outgoing `AuthnRequest` messages (takes precedence over `saml.sso.authn-request.issuer`). |
+| `saml.sso.authn-request.force-authn` | `Boolean` | `null` | Optional `ForceAuthn` flag applied to outgoing `AuthnRequest` messages. |
+| `saml.sso.authn-request.is-passive` | `Boolean` | `null` | Optional `IsPassive` flag applied to outgoing `AuthnRequest` messages. |
 
 ---
 
@@ -74,6 +88,12 @@ Recommended defaults for `RefreshingRelyingPartyRegistrationRepository` and `Met
 | `saml.sso.metadata.retry-backoff` | `Duration` | `1m` (`PT1M`) | Backoff before retrying a failed metadata refresh when serving a stale snapshot. |
 | `saml.sso.metadata.serve-stale-on-error` | `boolean` | `true` | Whether to keep serving the last known-good metadata snapshot if a refresh fails. |
 | `saml.sso.metadata.allow-insecure-http` | `boolean` | `false` | Whether to allow plain `http://` metadata URIs in `MetadataUriValidator` (intended for local development only). |
+| `saml.sso.metadata.attribute-consuming-service.index` | `int` | `0` | Zero-based `index` attribute on `<md:AttributeConsumingService>` in SP metadata. |
+| `saml.sso.metadata.attribute-consuming-service.default-service` | `boolean` | `true` | Whether `isDefault="true"` is set on `<md:AttributeConsumingService>`. |
+| `saml.sso.metadata.attribute-consuming-service.language` | `String` | `"en"` | XML language tag (`xml:lang`) applied to `<md:ServiceName>` and `<md:ServiceDescription>`. |
+| `saml.sso.metadata.attribute-consuming-service.service-name` | `String` | `null` | Human-readable `<md:ServiceName>` advertised in SP metadata (defaults to the registration ID when blank). |
+| `saml.sso.metadata.attribute-consuming-service.service-description` | `String` | `null` | Optional `<md:ServiceDescription>` advertised in SP metadata. |
+| `saml.sso.metadata.attribute-consuming-service.requested-attributes` | `List<RequestedAttributeProperties>` | `[]` | List of `<md:RequestedAttribute>` entries (`name`, `friendly-name`, `name-format`, `required`) advertised inside `<md:AttributeConsumingService>`. |
 
 ---
 

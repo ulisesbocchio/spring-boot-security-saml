@@ -65,10 +65,14 @@ Annotate Spring MVC handler parameters with `com.github.ulisesbocchio.spring.boo
 
 ## Programmatic Utilities & Validators
 
+- `com.github.ulisesbocchio.spring.boot.security.saml.authn.Saml2AuthnRequestCustomizer` — Functional interface bean hook for customizing outgoing OpenSAML 5 `AuthnRequest` messages (`saml2:Issuer`, `ForceAuthn`, `IsPassive`, `NameIDPolicy`, etc.).
+- `com.github.ulisesbocchio.spring.boot.security.saml.authn.PropertiesSaml2AuthnRequestCustomizer` — Property-driven `Saml2AuthnRequestCustomizer` applying `saml.sso.authn-request.*`.
 - `com.github.ulisesbocchio.spring.boot.security.saml.credential.KeyResourceLocations` — SSRF location validator for private keys and keystores.
 - `com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialBundle` — Immutable record pairing a `Saml2X509Credential` with its validated X.509 certificate chain.
 - `com.github.ulisesbocchio.spring.boot.security.saml.credential.Saml2CredentialException` — Runtime exception for credential loading/validation failures (never leaks secrets).
 - `com.github.ulisesbocchio.spring.boot.security.saml.discovery.IdentityProviderSummary` — Immutable DTO record returned by `IdpDiscoveryService`.
+- `com.github.ulisesbocchio.spring.boot.security.saml.metadata.Saml2MetadataCustomizer` — Functional interface bean hook for customizing the OpenSAML 5 `EntityDescriptor` emitted by the SP metadata endpoint.
+- `com.github.ulisesbocchio.spring.boot.security.saml.metadata.AttributeConsumingServiceMetadataCustomizer` — Property-driven `Saml2MetadataCustomizer` appending `<md:AttributeConsumingService>` and `<md:RequestedAttribute>` entries.
 - `com.github.ulisesbocchio.spring.boot.security.saml.metadata.MetadataUriValidator` — SSRF and transport validator for SAML metadata URIs.
 - `com.github.ulisesbocchio.spring.boot.security.saml.metadata.RefreshingRelyingPartyRegistrationRepository` — Lock-free cached, stale-while-error `IterableRelyingPartyRegistrationRepository`.
 - `com.github.ulisesbocchio.spring.boot.security.saml.web.ProxyUrlRelyingPartyRegistrationResolver` — Trusted external `baseUrl` resolver and repository view for reverse-proxy deployments.
