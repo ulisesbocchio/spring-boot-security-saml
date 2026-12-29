@@ -2,6 +2,7 @@ package com.github.ulisesbocchio.spring.boot.security.saml.properties;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,4 +69,29 @@ public class SamlSsoProperties {
      * {@code SecurityFilterChain}.
      */
     private List<String> permitAllPaths = new ArrayList<>(List.of("/", "/error"));
+
+    /**
+     * Cryptographic credential loading and key-strength validation settings.
+     */
+    @NestedConfigurationProperty
+    private CredentialsProperties credentials = new CredentialsProperties();
+
+    @Data
+    public static class CredentialsProperties {
+
+        /**
+         * Minimum allowed RSA private key size in bits when loading keys via {@code Saml2CredentialLoader}.
+         */
+        private int minRsaKeyBits = 2048;
+
+        /**
+         * Minimum allowed EC private key size in bits when loading keys via {@code Saml2CredentialLoader}.
+         */
+        private int minEcKeyBits = 256;
+
+        /**
+         * Whether to verify that a loaded private key matches the public key in the leaf X.509 certificate.
+         */
+        private boolean verifyKeyPairMatch = true;
+    }
 }
