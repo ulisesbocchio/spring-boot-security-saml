@@ -190,5 +190,7 @@ Every guide is self-contained and backed by runnable tests in [`spring-boot-secu
 
 ## Support & License
 
+- **Security Policy:** [Report a Vulnerability](SECURITY.md)
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 - **Issues & Discussions:** [GitHub Issues](https://github.com/ulisesbocchio/spring-boot-security-saml/issues)
 - **License:** [MIT License](LICENSE)
