@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -248,11 +249,31 @@ def check_extension_point_classes() -> list[str]:
     return errors
 
 
+def check_doc_versions() -> list[str]:
+    sync_script = ROOT / "scripts" / "sync-doc-versions.py"
+    if not sync_script.is_file():
+        return [f"Missing {sync_script.relative_to(ROOT)}"]
+    result = subprocess.run(
+        [sys.executable, str(sync_script), "--check"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.stdout.strip():
+        print(result.stdout.strip())
+    if result.returncode != 0:
+        details = [line.strip().lstrip("- ") for line in result.stderr.splitlines() if line.strip()]
+        return details or ["sync-doc-versions.py --check failed"]
+    return []
+
+
 def main() -> int:
     errors = (
         check_markdown_links()
         + check_configuration_metadata_parity()
         + check_extension_point_classes()
+        + check_doc_versions()
     )
     if errors:
         print("Documentation verification FAILED:", file=sys.stderr)

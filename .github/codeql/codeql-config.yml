@@ -1,0 +1,8 @@
+name: "CodeQL Config"
+
+# Exclude unit/integration test sources from CodeQL alerts.
+# For Java (compiled language), .github/workflows/codeql.yml enforces this at build time via
+# `build-mode: manual` with `-Dmaven.test.skip=true` so test fixtures never enter the CodeQL
+# database; paths-ignore here reinforces exclusion for non-compiled languages and SARIF filtering.
+paths-ignore:
+  - "**/src/test/**"
